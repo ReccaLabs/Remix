@@ -92,6 +92,10 @@ export interface World {
   checkoutId: string;
   spareCheckoutId: string;
   checkoutLineId: string;
+  lessonVideoId: string;
+  /** Provider video of `lessonVideoId`, and one of a lesson that has no provider row yet. */
+  videoId: string;
+  spareVideoId: string;
   lessonId: string;
 }
 
@@ -319,7 +323,21 @@ const freshLesson = (w: World): Row => ({
   created_by: w.staffUserId,
 });
 
+const freshLessonVideo = (w: World): Row => ({
+  tenant_id: w.tenantId,
+  video_id: w.spareVideoId,
+});
+
 export const TABLES = {
+  lesson_videos: {
+    access: 'projection',
+    tenantColumn: 'tenant_id',
+    key: (w) => ({ id: w.lessonVideoId }),
+    fresh: freshLessonVideo,
+    crossTenantRefs: {
+      lesson: (a, b) => ({ ...freshLessonVideo(a), video_id: b.spareVideoId }),
+    },
+  },
   lessons: {
     access: 'projection',
     tenantColumn: 'tenant_id',
@@ -1188,8 +1206,31 @@ export async function createWorld(owner: Db, label: string, includeLedger = true
         .returning(),
       'lesson',
     );
+    // Two uploaded lessons: one with its provider row, one still without (for `fresh`).
+    const [videoId, spareVideoId] = [randomUUID(), randomUUID()];
+    await tx.insert(schema.lessons).values(
+      [videoId, spareVideoId].map((id) => ({
+        tenantId,
+        classId: klass.id,
+        month: '2026-10-01',
+        title: 'World video',
+        source: 'video' as const,
+        access: 'paid' as const,
+        status: 'ready' as const,
+        releaseAt: new Date(),
+        videoId: id,
+        createdBy: staff.id,
+      })),
+    );
+    const lessonVideo = one(
+      await tx.insert(schema.lessonVideos).values({ tenantId, videoId }).returning(),
+      'lesson video',
+    );
     return {
       cardId: card.id,
+      lessonVideoId: lessonVideo.id,
+      videoId,
+      spareVideoId,
       lessonId: lesson.id,
       tag,
       tenantId,

@@ -156,24 +156,14 @@ describe('storage', () => {
 });
 
 describe('MockVideoProvider', () => {
-  const library = { provider: 'bunny' as const, collectionId: 'c1' };
-
   it('scopes videos to their tenant and caps playback TTL at 2 h', async () => {
     const v = new MockVideoProvider(() => NOW);
-    const { videoId } = await v.createUpload({
-      tenantId: T1,
-      library,
-      title: 'Lesson 1',
-      idempotencyKey: 'l1',
-    });
-    const play = await v.createPlaybackUrl({ tenantId: T1, library, videoId, expiresInSec: 7200 });
+    const { videoId } = await v.createVideo({ tenantId: T1, collectionId: 'c1', title: 'Lesson 1' });
+    const play = await v.createPlaybackUrl({ tenantId: T1, videoId, expiresInSec: 7200 });
     expect(play.expiresAt.getTime()).toBe(NOW + 7_200_000);
-    await expect(
-      v.createPlaybackUrl({ tenantId: T2, library, videoId, expiresInSec: 60 }),
-    ).rejects.toThrow();
-    await expect(
-      v.createPlaybackUrl({ tenantId: T1, library, videoId, expiresInSec: 7201 }),
-    ).rejects.toThrow(RangeError);
+    await expect(v.createPlaybackUrl({ tenantId: T2, videoId, expiresInSec: 60 })).rejects.toThrow();
+    await expect(v.signUpload({ tenantId: T2, videoId })).rejects.toThrow();
+    await expect(v.createPlaybackUrl({ tenantId: T1, videoId, expiresInSec: 7201 })).rejects.toThrow(RangeError);
   });
 });
 

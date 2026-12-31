@@ -1,4 +1,4 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { and, desc, eq, ilike, isNull, sql, type SQL } from 'drizzle-orm';
 import { schema, withTenant, type Db, type Tx } from '@remix/db';
 import {
@@ -13,6 +13,7 @@ import type { AuthSession } from '../../common/auth/session-authenticator';
 import { AppException } from '../../common/errors/app-exception';
 import { CLOCK, type Clock } from '../../common/time/clock';
 import type { EndpointBody } from '../../common/validation/endpoint';
+import { JOB_PRODUCER, type JobProducer } from '../../jobs/job-producer';
 import { AuditService } from '../audit/audit.service';
 import { actor, classNotFound, inIds, validation } from '../classes/class-support';
 import { DB } from '../db/db.module';
@@ -41,9 +42,12 @@ function statusOf(row: LessonRow, now: Date): LessonStatus {
  */
 @Injectable()
 export class LessonsService {
+  private readonly logger = new Logger('Lessons');
+
   constructor(
     @Inject(DB) private readonly db: Db,
     @Inject(CLOCK) private readonly clock: Clock,
+    @Inject(JOB_PRODUCER) private readonly jobs: JobProducer,
     private readonly audit: AuditService,
   ) {}
 
@@ -72,17 +76,11 @@ export class LessonsService {
     const youtubeId = youtubeVideoId(body.url);
     if (!youtubeId) throw validation('url', 'Paste a link to one YouTube video');
     return withTenant(this.db, tenantId, async (tx) => {
-      const scope = await visibleClassIds(tx, session);
-      const [klass] = await tx
-        .select({ id: classes.id, archivedAt: classes.archivedAt })
-        .from(classes)
-        .where(eq(classes.id, body.classId));
-      if (!klass || (scope && !scope.includes(klass.id))) throw classNotFound();
-      if (klass.archivedAt) throw validation('classId', 'This class is archived');
+      const classId = await this.openClass(tx, session, body.classId);
       // Raw insert: the app role may only name the columns it is granted (migration 0026).
       const { rows } = await tx.execute<{ id: string }>(sql`insert into public.lessons
         (tenant_id, class_id, month, title, notes, source, access, status, release_at, youtube_id, created_by)
-        values (${tenantId}::uuid, ${klass.id}::uuid, ${body.month}::date, ${body.title}, ${body.notes || null},
+        values (${tenantId}::uuid, ${classId}::uuid, ${body.month}::date, ${body.title}, ${body.notes || null},
           'youtube', 'free', 'ready', ${body.releaseAt ? new Date(body.releaseAt) : now}, ${youtubeId}, ${session.userId}::uuid)
         returning id`);
       const id = rows[0]?.id;
@@ -94,7 +92,7 @@ export class LessonsService {
         entity: 'lesson',
         entityId: id,
         after: {
-          classId: klass.id,
+          classId,
           month: body.month,
           source: 'youtube',
           access: 'free',
@@ -108,7 +106,7 @@ export class LessonsService {
   update(tenantId: string, session: AuthSession, id: string, body: UpdateBody): Promise<Lesson> {
     const now = this.clock.now();
     return withTenant(this.db, tenantId, async (tx) => {
-      const current = await this.locked(tx, session, id);
+      const current = await this.scoped(tx, session, id, { lock: true });
       if (body.access === 'paid' && current.source === 'youtube')
         throw validation('access', 'YouTube videos cannot be protected, so they stay free');
       const changes = {
@@ -139,8 +137,8 @@ export class LessonsService {
 
   async remove(tenantId: string, session: AuthSession, id: string): Promise<undefined> {
     const now = this.clock.now();
-    await withTenant(this.db, tenantId, async (tx) => {
-      const current = await this.locked(tx, session, id);
+    const { videoId } = await withTenant(this.db, tenantId, async (tx) => {
+      const current = await this.scoped(tx, session, id, { lock: true });
       await tx.update(lessons).set({ deletedAt: now }).where(eq(lessons.id, id));
       await this.audit.record(tx, tenantId, {
         ...actor(session, now),
@@ -149,23 +147,45 @@ export class LessonsService {
         entityId: id,
         before: { classId: current.classId, month: current.month, source: current.source, title: current.title },
       });
+      return current;
     });
+    if (videoId) {
+      // After commit. If this enqueue is lost, the sweep removes the video.
+      try {
+        await this.jobs.add('videos', { kind: 'remove', tenantId, lessonId: id });
+      } catch (error) {
+        this.logger.error({ tenantId, lessonId: id, err: error }, 'Video removal enqueue failed');
+      }
+    }
     return undefined;
   }
 
-  /** The lesson for a change, locked; 404 when missing, deleted or outside a teacher's scope. */
-  private async locked(tx: Tx, session: AuthSession, id: string): Promise<LessonRow> {
+  /** The class a new lesson goes into: visible to this person (else 404) and not archived. */
+  async openClass(tx: Tx, session: AuthSession, classId: string): Promise<string> {
     const scope = await visibleClassIds(tx, session);
-    const [row] = await tx
+    const [klass] = await tx
+      .select({ id: classes.id, archivedAt: classes.archivedAt })
+      .from(classes)
+      .where(eq(classes.id, classId));
+    if (!klass || (scope && !scope.includes(klass.id))) throw classNotFound();
+    if (klass.archivedAt) throw validation('classId', 'This class is archived');
+    return klass.id;
+  }
+
+  /** The stored lesson; 404 when missing, deleted or outside a teacher's scope. */
+  async scoped(tx: Tx, session: AuthSession, id: string, options: { lock?: boolean } = {}): Promise<LessonRow> {
+    const scope = await visibleClassIds(tx, session);
+    const query = tx
       .select()
       .from(lessons)
-      .where(and(eq(lessons.id, id), isNull(lessons.deletedAt)))
-      .for('update');
+      .where(and(eq(lessons.id, id), isNull(lessons.deletedAt)));
+    const [row] = await (options.lock ? query.for('update') : query);
     if (!row || (scope && !scope.includes(row.classId))) throw lessonNotFound();
     return row;
   }
 
-  private async one(tx: Tx, id: string): Promise<Lesson> {
+  /** The lesson as staff see it. Callers have checked the scope. */
+  async one(tx: Tx, id: string): Promise<Lesson> {
     const [row] = await this.rows(tx, eq(lessons.id, id), 1);
     if (!row) throw lessonNotFound();
     return row;

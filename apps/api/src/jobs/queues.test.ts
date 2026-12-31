@@ -56,6 +56,25 @@ describe('queue definitions', () => {
     }
   });
 
+  it('keys video jobs by lesson, delivery and ten-minute slot', () => {
+    const lessonId = '0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a61';
+    const event = 'a'.repeat(64);
+    const id = (p: unknown) => prepareJob('videos', p).jobId;
+    const sync = { kind: 'sync', tenantId: TENANT, lessonId, event };
+    expect(id(sync)).toBe(id({ ...sync }));
+    expect(id(sync)).not.toBe(id({ ...sync, event: 'b'.repeat(64) }));
+    expect(id({ kind: 'sweep', tenantId: TENANT, slot: '2026-10-09T14:30' })).not.toContain(':');
+    for (const bad of [
+      { ...sync, event: 'x' },
+      { ...sync, videoId: lessonId },
+      { kind: 'remove', tenantId: TENANT },
+      { kind: 'remove', tenantId: '00000000-0000-0000-0000-000000000000', lessonId },
+      { kind: 'sweep', tenantId: TENANT, slot: '2026-10-09T14:35' },
+      { kind: 'sweep_tick', tenantId: TENANT },
+    ])
+      expect(() => prepareJob('videos', bad)).toThrow();
+  });
+
   it('keeps sms text out of Valkey as soon as the job completes', () => {
     expect(JOBS.sms.removeOnComplete).toBe(true);
     expect(JOBS.sms.removeOnFail.age).toBeLessThanOrEqual(3600);

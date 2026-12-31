@@ -33,7 +33,7 @@ Order: 4-A → (4-B ∥ 4-C) → (4-D ∥ 4-F) → 4-E → 4-G → 4-S.
 
 ## Needs the owner
 
-- A Bunny Stream account with a **test** and a **production** library: library id, API key, read-only API key and token key, set as environment secrets. Everything before J-06 on staging runs on the mock provider.
+- A Bunny Stream account with a **test** and a **production** library: library id, API key, read-only API key and token key, set as environment secrets (`BUNNY_STREAM_*`, see `apps/api/.env.example`). Everything before J-06 on staging runs on the mock provider.
 
 ## Status
 
@@ -41,4 +41,5 @@ Order: 4-A → (4-B ∥ 4-C) → (4-D ∥ 4-F) → 4-E → 4-G → 4-S.
 | --- | --- |
 | 4-0 Contracts + ADR | built, waiting for the owner's review |
 | 4-A Lessons core | built, waiting for review ([report](reports/p4-a-lessons-core.md)) |
-| 4-B … 4-S | waiting |
+| 4-B Bunny video | built on the mock provider, waiting for review and a Bunny test library ([report](reports/p4-b-bunny-video.md)) |
+| 4-C … 4-S | waiting |

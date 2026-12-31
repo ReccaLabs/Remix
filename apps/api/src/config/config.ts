@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { parseTrustedProxies, type TrustedProxies } from '../common/http/trusted-proxy';
 import { normaliseHost } from '../common/http/forwarded';
 import type { S3StorageConfig } from '../integrations/storage/storage.s3';
+import type { BunnyStreamConfig } from '../integrations/video/bunny.provider';
 
 const LOG_LEVELS = ['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'] as const;
 
@@ -56,6 +57,14 @@ const STORAGE_REQUIRED = [
   'STORAGE_S3_BUCKET',
   'STORAGE_S3_ACCESS_KEY_ID',
   'STORAGE_S3_SECRET_ACCESS_KEY',
+] as const;
+
+/** The Bunny Stream settings that must be given together (ADR 0010 §3). */
+const VIDEO_REQUIRED = [
+  'BUNNY_STREAM_LIBRARY_ID',
+  'BUNNY_STREAM_API_KEY',
+  'BUNNY_STREAM_READ_ONLY_KEY',
+  'BUNNY_STREAM_TOKEN_KEY',
 ] as const;
 
 /**
@@ -153,6 +162,14 @@ const envSchema = z
     STORAGE_S3_ACCESS_KEY_ID: optional(z.string().min(1).max(256)),
     STORAGE_S3_SECRET_ACCESS_KEY: optional(z.string().min(1).max(512)),
     STORAGE_S3_FORCE_PATH_STYLE: bool.default(true),
+    /**
+     * Bunny Stream library for protected lessons (ADR 0010). All four or none (then the mock
+     * outside production, and a provider that fails every call in production).
+     */
+    BUNNY_STREAM_LIBRARY_ID: optional(z.string().regex(/^[1-9]\d{0,11}$/, 'must be the numeric library id')),
+    BUNNY_STREAM_API_KEY: optional(z.string().min(16).max(256)),
+    BUNNY_STREAM_READ_ONLY_KEY: optional(z.string().min(16).max(256)),
+    BUNNY_STREAM_TOKEN_KEY: optional(z.string().min(16).max(256)),
   })
   .transform((env) => ({
     ...env,
@@ -163,11 +180,23 @@ const envSchema = z
     if (env.SMS_FALLBACK && env.SMS_FALLBACK === env.SMS_PRIMARY) {
       ctx.addIssue({ code: 'custom', path: ['SMS_FALLBACK'], message: 'must differ from SMS_PRIMARY' });
     }
-    const storageSet = STORAGE_REQUIRED.filter((name) => env[name] !== undefined);
-    if (storageSet.length > 0 && storageSet.length < STORAGE_REQUIRED.length) {
-      for (const name of STORAGE_REQUIRED.filter((n) => env[n] === undefined)) {
-        ctx.addIssue({ code: 'custom', path: [name], message: 'required when any STORAGE_S3_* is set' });
+    for (const [group, names] of [
+      ['STORAGE_S3_*', STORAGE_REQUIRED],
+      ['BUNNY_STREAM_*', VIDEO_REQUIRED],
+    ] as const) {
+      const missing = names.filter((name) => env[name] === undefined);
+      if (missing.length === 0 || missing.length === names.length) continue;
+      for (const name of missing) {
+        ctx.addIssue({ code: 'custom', path: [name], message: `required when any ${group} is set` });
       }
+    }
+    const videoKeys = VIDEO_REQUIRED.slice(1).flatMap((name) => env[name] ?? []);
+    if (new Set(videoKeys).size < videoKeys.length) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['BUNNY_STREAM_API_KEY'],
+        message: 'the API key, read-only key and token key are three different values',
+      });
     }
     if (env.NODE_ENV !== 'production') return;
     for (const name of ['STORAGE_S3_ENDPOINT', 'STORAGE_S3_PUBLIC_ENDPOINT'] as const) {
@@ -236,6 +265,8 @@ export interface AppConfig {
   sms: SmsConfig;
   /** S3-compatible storage; undefined when not configured (mock outside production). */
   storage: S3StorageConfig | undefined;
+  /** Bunny Stream; undefined when not configured (mock outside production). */
+  video: BunnyStreamConfig | undefined;
 }
 
 /** Platform SMS gateways (MSG-01). A gateway with incomplete credentials is simply absent. */
@@ -319,6 +350,15 @@ export function loadConfig(
             accessKeyId: e.STORAGE_S3_ACCESS_KEY_ID,
             secretAccessKey: e.STORAGE_S3_SECRET_ACCESS_KEY,
             forcePathStyle: e.STORAGE_S3_FORCE_PATH_STYLE,
+          }
+        : undefined,
+    video:
+      e.BUNNY_STREAM_LIBRARY_ID && e.BUNNY_STREAM_API_KEY && e.BUNNY_STREAM_READ_ONLY_KEY && e.BUNNY_STREAM_TOKEN_KEY
+        ? {
+            libraryId: e.BUNNY_STREAM_LIBRARY_ID,
+            apiKey: e.BUNNY_STREAM_API_KEY,
+            readOnlyKey: e.BUNNY_STREAM_READ_ONLY_KEY,
+            tokenKey: e.BUNNY_STREAM_TOKEN_KEY,
           }
         : undefined,
   };

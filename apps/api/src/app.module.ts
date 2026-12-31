@@ -37,6 +37,7 @@ import { LessonsModule } from './modules/lessons/lessons.module';
 import { SmsModule } from './modules/sms/sms.module';
 import { SlipsModule } from './modules/slips/slips.module';
 import { StorageModule } from './integrations/storage/storage.module';
+import { VideoModule } from './integrations/video/video.module';
 import { DbTenantResolver } from './modules/tenancy/db-tenant-resolver';
 import { TenancyModule } from './modules/tenancy/tenancy.module';
 
@@ -125,6 +126,7 @@ export class AppModule {
         HealthModule,
         JobsModule.forRoot(options.config),
         StorageModule.forRoot(options.config),
+        VideoModule.forRoot(options.config),
         ...(database
           ? [
               DbModule.forRoot(options.config),

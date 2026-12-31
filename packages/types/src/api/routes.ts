@@ -58,7 +58,10 @@ import {
 } from './cards';
 import { idParamsSchema } from './common';
 import {
+  createVideoLessonResponseSchema,
+  createVideoLessonSchema,
   createYoutubeLessonSchema,
+  lessonPlaybackSchema,
   lessonSchema,
   listLessonsQuerySchema,
   listLessonsResponseSchema,
@@ -66,6 +69,7 @@ import {
   myLessonSchema,
   myLessonsQuerySchema,
   updateLessonSchema,
+  videoUploadSchema,
 } from './lessons';
 import {
   approveSlipSchema,
@@ -423,6 +427,37 @@ export const API = {
     request: createYoutubeLessonSchema,
     response: lessonSchema,
   },
+  /**
+   * LES-02 — creates the video at the provider and returns where the browser uploads the file.
+   * 503 VIDEO_PROVIDER_UNAVAILABLE when the provider cannot be reached; no lesson is left behind.
+   */
+  createVideoLesson: {
+    method: 'POST',
+    path: '/api/v1/admin/lessons/video',
+    request: createVideoLessonSchema,
+    response: createVideoLessonResponseSchema,
+  },
+  /** New upload headers for the same lesson, to go on after the first ones expired. */
+  renewVideoUpload: {
+    method: 'POST',
+    path: '/api/v1/admin/lessons/:id/video/upload',
+    params: idParamsSchema,
+    response: videoUploadSchema,
+  },
+  /** Ask the provider for the state now: when the browser finished uploading, or "Check again". */
+  refreshVideo: {
+    method: 'POST',
+    path: '/api/v1/admin/lessons/:id/video/refresh',
+    params: idParamsSchema,
+    response: lessonSchema,
+  },
+  /** Staff preview. Teachers: own classes only. Works before the release time. */
+  previewLesson: {
+    method: 'POST',
+    path: '/api/v1/admin/lessons/:id/playback',
+    params: idParamsSchema,
+    response: lessonPlaybackSchema,
+  },
   updateLesson: {
     method: 'PATCH',
     path: '/api/v1/admin/lessons/:id',
@@ -445,6 +480,16 @@ export const API = {
     path: '/api/v1/me/lessons/:id',
     params: idParamsSchema,
     response: myLessonSchema,
+  },
+  /**
+   * LES-06 — runs the access check of `myLesson` again and issues a playback token (≤ 2 h). A POST
+   * because it hands out a credential. 409 for a lesson that is not a protected video.
+   */
+  myLessonPlayback: {
+    method: 'POST',
+    path: '/api/v1/me/lessons/:id/playback',
+    params: idParamsSchema,
+    response: lessonPlaybackSchema,
   },
 
   /** STF-01/03 */

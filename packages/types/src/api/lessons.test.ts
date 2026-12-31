@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createYoutubeLessonSchema, updateLessonSchema, youtubeVideoId } from './lessons';
+import { createVideoLessonSchema, createYoutubeLessonSchema, updateLessonSchema, youtubeVideoId } from './lessons';
 
 const ID = '0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b';
 const VIDEO = 'dQw4w9WgXcQ';
@@ -63,5 +63,16 @@ describe('lesson requests', () => {
     expect(updateLessonSchema.safeParse({}).success).toBe(false);
     expect(updateLessonSchema.safeParse({ classId: ID }).success).toBe(false);
     expect(updateLessonSchema.safeParse({ notes: null }).success).toBe(true);
+  });
+});
+
+describe('video lessons (LES-02)', () => {
+  const video = { classId: ID, month: '2026-10-01', title: 'Doppler' };
+
+  it('is paid unless the teacher says free, and takes no provider or status field', () => {
+    expect(createVideoLessonSchema.parse(video)).toEqual({ ...video, notes: null, access: 'paid' });
+    expect(createVideoLessonSchema.parse({ ...video, access: 'free' }).access).toBe('free');
+    for (const extra of [{ videoId: ID }, { status: 'ready' }, { durationSec: 60 }, { access: 'public' }, { title: ' ' }])
+      expect(createVideoLessonSchema.safeParse({ ...video, ...extra }).success, JSON.stringify(extra)).toBe(false);
   });
 });

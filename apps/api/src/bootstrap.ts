@@ -1,6 +1,6 @@
 import { RequestMethod } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import { json, urlencoded } from 'express';
+import { json, raw, urlencoded } from 'express';
 import helmet from 'helmet';
 import { Logger } from 'nestjs-pino';
 import { bodyParserErrorHandler } from './common/errors/problem.filter';
@@ -17,6 +17,8 @@ export const BODY_LIMIT = '100kb';
 export const IMPORT_BODY_LIMIT = '10mb';
 /** PayHere `notify_url` (form-encoded, server to server; ADR 0008 §6). */
 export const PAYHERE_NOTIFY_PATH = '/api/v1/webhooks/payhere';
+/** Bunny Stream webhook (ADR 0010 §3): signed over the exact bytes, so it stays unparsed. */
+export const BUNNY_WEBHOOK_PATH = '/api/v1/webhooks/bunny';
 /** The import POSTs (`/api/v1/admin/imports/students/preview|commit`). */
 export const IMPORT_BODY_PATH = '/api/v1/admin/imports/students';
 
@@ -68,6 +70,8 @@ export function configureApp(app: NestExpressApplication, config: AppConfig): vo
       parameterLimit: 50,
     }),
   );
+  // The raw bytes reach the handler, which checks the signature before anything parses them.
+  app.use(BUNNY_WEBHOOK_PATH, raw({ limit: '16kb', type: 'application/json' }));
   // Elsewhere only JSON is parsed. Other content types leave the body empty, and the CSRF guard rejects
   // them on state-changing methods.
   app.useBodyParser('json', { limit: BODY_LIMIT, type: 'application/json', strict: true });

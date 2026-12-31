@@ -33,7 +33,7 @@ describe('worker: imports processor (STU-04)', () => {
     });
     try {
       const registry = app.get(ProcessorRegistry);
-      expect(registry.queues().sort()).toEqual(['fees', 'imports', 'media', 'receipts', 'sms']);
+      expect(registry.queues().sort()).toEqual(['fees', 'imports', 'media', 'receipts', 'sms', 'videos']);
 
       const tenant = await f.tenant('active');
       const staff = await f.staff(tenant, ['owner']);

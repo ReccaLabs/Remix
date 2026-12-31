@@ -1,72 +1,122 @@
+import { randomUUID } from 'node:crypto';
+import type { IncomingHttpHeaders } from 'node:http';
 import { CallRecorder } from '../recorder';
 import { assertSignedUrlTtl } from '../storage/storage.provider';
+import { readBunnyWebhook } from './bunny-signing';
 import {
   MAX_PLAYBACK_TTL_SEC,
-  type VideoLibraryConfig,
+  UPLOAD_TTL_SEC,
   type VideoProvider,
+  type VideoState,
   type VideoUpload,
+  type VideoWebhook,
 } from './video.provider';
 
-/** In-memory {@link VideoProvider}: idempotent uploads, TTL-checked playback URLs. */
-export class MockVideoProvider
-  extends CallRecorder<'createUpload' | 'createPlaybackUrl' | 'deleteVideo'>
-  implements VideoProvider
-{
-  /** tenantId:videoId of videos that exist. */
-  readonly videos = new Set<string>();
-  private readonly byKey = new Map<string, VideoUpload>();
+/** Public on purpose: lets tests and local tools sign a webhook. It only triggers a re-read. */
+export const MOCK_VIDEO_LIBRARY = { libraryId: '1', readOnlyKey: 'mock-read-only-key' } as const;
 
-  constructor(private readonly now: () => number = Date.now) {
+type Method =
+  | 'createCollection'
+  | 'createVideo'
+  | 'signUpload'
+  | 'getVideo'
+  | 'createPlaybackUrl'
+  | 'deleteVideo';
+
+const FINISHED: VideoState = { status: 'ready', durationSec: 60, sizeBytes: 1_000_000 };
+
+/**
+ * In-memory {@link VideoProvider}. Tests move a video along with {@link set}.
+ *
+ * `simulate` (local development) keeps no state, because the API and the worker are separate
+ * processes there: every video counts as uploaded and encoded the first time someone asks.
+ */
+export class MockVideoProvider extends CallRecorder<Method> implements VideoProvider {
+  /** Videos that exist, by id. */
+  readonly videos = new Map<string, { tenantId: string; state: VideoState }>();
+
+  constructor(
+    private readonly now: () => number = Date.now,
+    private readonly options: { simulate?: boolean } = {},
+  ) {
     super();
   }
 
-  async createUpload(input: {
+  /** What the provider answers from now on. */
+  set(videoId: string, state: Partial<VideoState>): void {
+    const video = this.videos.get(videoId);
+    if (!video) throw new Error('No such mock video');
+    video.state = { ...video.state, ...state };
+  }
+
+  async createCollection(input: { tenantId: string }): Promise<{ collectionId: string }> {
+    await this.record('createCollection', input);
+    return { collectionId: randomUUID() };
+  }
+
+  async createVideo(input: {
     tenantId: string;
-    library: VideoLibraryConfig;
+    collectionId: string;
     title: string;
-    idempotencyKey: string;
-  }): Promise<VideoUpload> {
-    await this.record('createUpload', input);
-    const key = `${input.tenantId}:${input.idempotencyKey}`;
-    const existing = this.byKey.get(key);
-    if (existing) return existing;
-    const videoId = `mock-video-${this.byKey.size + 1}`;
-    const upload: VideoUpload = {
-      videoId,
-      upload: {
-        endpoint: 'https://video.mock.invalid/tus',
-        headers: { AuthorizationSignature: 'mock', VideoId: videoId },
-        expiresAt: new Date(this.now() + 3600 * 1000),
+  }): Promise<{ videoId: string }> {
+    await this.record('createVideo', input);
+    const videoId = randomUUID();
+    this.videos.set(videoId, {
+      tenantId: input.tenantId,
+      state: { status: 'waiting', durationSec: null, sizeBytes: null },
+    });
+    return { videoId };
+  }
+
+  async signUpload(input: { tenantId: string; videoId: string }): Promise<VideoUpload> {
+    await this.record('signUpload', input);
+    this.mustOwn(input);
+    const expires = Math.floor(this.now() / 1000) + UPLOAD_TTL_SEC;
+    return {
+      endpoint: 'https://video.mock.invalid/tus',
+      headers: {
+        AuthorizationSignature: 'mock',
+        AuthorizationExpire: String(expires),
+        LibraryId: MOCK_VIDEO_LIBRARY.libraryId,
+        VideoId: input.videoId,
       },
+      expiresAt: new Date(expires * 1000),
     };
-    this.byKey.set(key, upload);
-    this.videos.add(`${input.tenantId}:${videoId}`);
-    return upload;
+  }
+
+  async getVideo(input: { tenantId: string; videoId: string }): Promise<VideoState | null> {
+    await this.record('getVideo', input);
+    if (this.options.simulate) return FINISHED;
+    return this.videos.get(input.videoId)?.state ?? null;
   }
 
   async createPlaybackUrl(input: {
     tenantId: string;
-    library: VideoLibraryConfig;
     videoId: string;
     expiresInSec: number;
   }): Promise<{ url: string; expiresAt: Date }> {
     await this.record('createPlaybackUrl', input);
     assertSignedUrlTtl(input.expiresInSec, MAX_PLAYBACK_TTL_SEC);
-    if (!this.videos.has(`${input.tenantId}:${input.videoId}`)) {
-      throw new Error('Video not found for this tenant');
-    }
+    this.mustOwn(input);
+    const expires = Math.floor(this.now() / 1000) + input.expiresInSec;
     return {
-      url: `https://video.mock.invalid/embed/${input.videoId}?token=mock`,
-      expiresAt: new Date(this.now() + input.expiresInSec * 1000),
+      url: `https://video.mock.invalid/embed/${input.videoId}?token=mock-token&expires=${expires}`,
+      expiresAt: new Date(expires * 1000),
     };
   }
 
-  async deleteVideo(input: {
-    tenantId: string;
-    library: VideoLibraryConfig;
-    videoId: string;
-  }): Promise<void> {
+  async deleteVideo(input: { tenantId: string; videoId: string }): Promise<void> {
     await this.record('deleteVideo', input);
-    this.videos.delete(`${input.tenantId}:${input.videoId}`);
+    this.videos.delete(input.videoId);
+  }
+
+  readWebhook(input: { rawBody: Buffer; headers: IncomingHttpHeaders }): VideoWebhook {
+    return readBunnyWebhook(input.rawBody, input.headers, MOCK_VIDEO_LIBRARY);
+  }
+
+  private mustOwn(input: { tenantId: string; videoId: string }): void {
+    if (this.options.simulate) return;
+    if (this.videos.get(input.videoId)?.tenantId !== input.tenantId)
+      throw new Error('Video not found for this tenant');
   }
 }

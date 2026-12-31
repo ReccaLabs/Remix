@@ -30,8 +30,14 @@ export const ALLOW = {
   securityDefiner: {
     invoice_job_tenants:
       'ADR 0012 cron fan-out: active/trial/past_due tenant UUIDs only, no tenant data; actual jobs use withTenant.',
+    video_tenants:
+      'ADR 0010 §3 provider webhook: tenant UUID of one exact video id; the app then uses withTenant.',
     resolve_tenant_by_slug: 'TEN-01 host → tenant before a tenant context exists.',
     resolve_tenant_by_domain: 'TEN-01 verified custom domain → tenant.',
+  },
+  /** Tables with column-limited updates whose RLS binds the app roles but not the owner. */
+  notForced: {
+    lesson_videos: 'video_tenants() reads it as the owner, before a tenant is known.',
   },
 } as const;
 
@@ -59,6 +65,7 @@ export const LEDGER_UPDATE_COLUMNS: Readonly<Record<string, readonly string[]>> 
     'receipt_phone',
     'receipt_footer',
     'receipt_sms_enabled',
+    'video_collection_id',
   ],
   tenant_integrations: [
     'config',
@@ -102,6 +109,7 @@ export const LEDGER_UPDATE_COLUMNS: Readonly<Record<string, readonly string[]>> 
   ],
   payhere_checkout_lines: [],
   lessons: ['month', 'title', 'notes', 'access', 'status', 'release_at', 'duration_sec', 'deleted_at'],
+  lesson_videos: ['size_bytes', 'removed_at'],
 };
 
 /** RLS on, ≥1 policy, tenant_id, tenant-scoped key, owner, updated_at trigger, factory entry. */
@@ -485,7 +493,8 @@ export async function grantViolations(
   for (const c of columns) {
     const allowed = LEDGER_UPDATE_COLUMNS[c.table];
     if (!allowed) continue;
-    if (!c.forced) problems.push(`${c.table}: ledger RLS is not forced`);
+    if (c.forced === c.table in ALLOW.notForced)
+      problems.push(`${c.table}: ledger RLS is ${c.forced ? 'forced but listed as not forced' : 'not forced'}`);
     if (c.granted !== allowed.includes(c.column))
       problems.push(`${c.table}.${c.column}: unexpected UPDATE grant=${c.granted}`);
   }

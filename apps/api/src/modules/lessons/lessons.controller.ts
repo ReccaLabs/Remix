@@ -8,6 +8,7 @@ import {
   SessionKinds,
 } from '../../common/auth/auth.decorators';
 import type { AuthSession } from '../../common/auth/session-authenticator';
+import { RateLimit } from '../../common/rate-limit/rate-limit.guard';
 import type { ResolvedTenant } from '../../common/tenant/tenant-resolver';
 import { Endpoint, type EndpointBody, type EndpointResult } from '../../common/validation/endpoint';
 import { EndpointParams, EndpointQuery } from '../../common/validation/request-input';
@@ -90,5 +91,18 @@ export class MyLessonsController {
     @EndpointParams() params: IdParams,
   ): Promise<EndpointResult<typeof API.myLesson>> {
     return this.lessons.lesson(tenant.id, session.userId, params.id);
+  }
+
+  @SessionKinds('student')
+  // Reloads and token renewals of one evening; the limiter being down means no token (fail closed).
+  @RateLimit({ name: 'lesson-playback', limit: 120, windowSec: 60 * 60, by: 'user' })
+  @Header('cache-control', 'no-store')
+  @Endpoint(API.myLessonPlayback)
+  playback(
+    @CurrentSession() session: AuthSession,
+    @CurrentTenant() tenant: ResolvedTenant,
+    @EndpointParams() params: IdParams,
+  ): Promise<EndpointResult<typeof API.myLessonPlayback>> {
+    return this.lessons.playback(tenant.id, session.userId, params.id);
   }
 }

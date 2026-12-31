@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import {
+  bigint,
   check,
   date,
   foreignKey,
@@ -79,5 +80,35 @@ export const lessons = pgTable(
       'lessons_ready_video_has_id',
       sql`${t.source} <> 'video' or ${t.status} <> 'ready' or ${t.videoId} is not null`,
     ),
+  ],
+);
+
+/**
+ * LES-02 — one row per video we made at the provider: whose it is, how big, and when it was removed
+ * there. Separate from `lessons` for two reasons: a deleted lesson never changes again, and the
+ * provider's webhook knows only a video id, so `video_tenants()` must be able to look here without
+ * a tenant (ADR 0010 §3).
+ */
+export const lessonVideos = pgTable(
+  'lesson_videos',
+  {
+    id: id(),
+    tenantId: tenantId().references(() => tenants.id, { onDelete: 'cascade' }),
+    videoId: uuid('video_id').notNull(),
+    sizeBytes: bigint('size_bytes', { mode: 'number' }),
+    /** Set once the provider confirmed that the video is gone. */
+    removedAt: instant('removed_at'),
+    ...timestamps(),
+  },
+  (t) => [
+    unique('lesson_videos_tenant_id_id_key').on(t.tenantId, t.id),
+    // The webhook lookup by video id alone uses this too (index skip scan over the tenants).
+    unique('lesson_videos_tenant_video_key').on(t.tenantId, t.videoId),
+    foreignKey({
+      name: 'lesson_videos_lesson_fk',
+      columns: [t.tenantId, t.videoId],
+      foreignColumns: [lessons.tenantId, lessons.videoId],
+    }),
+    check('lesson_videos_size_safe', sql`${t.sizeBytes} between 0 and 9007199254740991`),
   ],
 );

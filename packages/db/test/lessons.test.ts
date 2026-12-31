@@ -84,3 +84,43 @@ describe('lessons', () => {
     );
   });
 });
+
+/** LES-02 (ADR 0010 §3): the provider rows and the one lookup that works without a tenant. */
+describe('lesson_videos', () => {
+  const tenants = async (videoId: string) =>
+    (await db.app.execute<{ tenant_id: string }>(sql`select * from public.video_tenants(${videoId}::uuid)`)).rows;
+
+  it('finds the tenant of one exact video id, without a tenant context', async () => {
+    expect(await tenants(a.videoId)).toEqual([{ tenant_id: a.tenantId }]);
+    expect(await tenants(a.spareVideoId)).toEqual([]);
+    expect(await tenants(randomUUID())).toEqual([]);
+    // The table itself stays closed without a tenant.
+    expect((await db.app.execute(sql`select 1 from lesson_videos`)).rows).toEqual([]);
+  });
+
+  it('forgets a video once the provider removed it', async () => {
+    await rolledBack(
+      withTenant(db.app, a.tenantId, async (tx) => {
+        await tx.execute(sql`update lesson_videos set removed_at = now() where video_id = ${a.videoId}::uuid`);
+        const { rows } = await tx.execute(sql`select * from public.video_tenants(${a.videoId}::uuid)`);
+        expect(rows).toEqual([]);
+        throw new Rollback();
+      }),
+    );
+  });
+
+  it('belongs to an existing lesson video and never moves to another', async () => {
+    const add = (videoId: string) =>
+      withTenant(db.app, a.tenantId, async (tx) => {
+        await tx.execute(sql`insert into lesson_videos (tenant_id, video_id) values (${a.tenantId}::uuid, ${videoId}::uuid)`);
+        throw new Rollback();
+      });
+    await rolledBack(add(a.spareVideoId));
+    await expectPgError(add(a.videoId), '23505');
+    await expectPgError(add(randomUUID()), '23503');
+    await expectPgError(
+      withTenant(db.app, a.tenantId, (tx) => tx.execute(sql`update lesson_videos set video_id = video_id`)),
+      '42501',
+    );
+  });
+});

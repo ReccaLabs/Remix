@@ -1,7 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { and, asc, eq, isNull, lte, type SQL } from 'drizzle-orm';
 import { schema, withTenant, type Db, type Tx } from '@remix/db';
-import type { MyClassLessonsResponse, MyLesson } from '@remix/types/api';
+import type { LessonPlayback, MyClassLessonsResponse, MyLesson } from '@remix/types/api';
 import { AppException } from '../../common/errors/app-exception';
 import { monthStart } from '../../common/time/business-date';
 import { CLOCK, type Clock } from '../../common/time/clock';
@@ -9,8 +9,10 @@ import { classNotFound } from '../classes/class-support';
 import { DB } from '../db/db.module';
 import { monthAccess } from '../fees/access';
 import { lessonNotFound } from './lessons.service';
+import { watermarkPhone } from './playback';
+import { notAVideo, VideoLessonsService } from './video-lessons.service';
 
-const { classes, enrollments, lessons, tenantUsers } = schema;
+const { classes, enrollments, lessons, students, tenantUsers } = schema;
 type Enrolment = Pick<typeof enrollments.$inferSelect, 'fromMonth' | 'toMonth'>;
 
 const covers = (rows: readonly Enrolment[], month: string) =>
@@ -31,6 +33,7 @@ export class MyLessonsService {
   constructor(
     @Inject(DB) private readonly db: Db,
     @Inject(CLOCK) private readonly clock: Clock,
+    private readonly videos: VideoLessonsService,
   ) {}
 
   classLessons(
@@ -91,19 +94,7 @@ export class MyLessonsService {
   lesson(tenantId: string, studentId: string, id: string): Promise<MyLesson> {
     const now = this.clock.now();
     return withTenant(this.db, tenantId, async (tx) => {
-      const [lesson] = await tx
-        .select()
-        .from(lessons)
-        .where(and(eq(lessons.id, id), published(now)));
-      if (!lesson) throw lessonNotFound();
-      const enrolled = await this.enrolments(tx, studentId, lesson.classId);
-      if (lesson.access === 'paid') {
-        const access = await monthAccess(tx, studentId, lesson.classId);
-        if (access.get(lesson.month)?.unlocked !== true) {
-          if (!covers(enrolled, lesson.month)) throw lessonNotFound();
-          throw new AppException('PAYMENT_REQUIRED', 403, 'Pay this month to open the lesson');
-        }
-      }
+      const { lesson, enrolled } = await this.watchable(tx, studentId, id, now);
       const klass = await this.klass(tx, lesson.classId);
       if (!klass) throw lessonNotFound();
       return {
@@ -119,6 +110,45 @@ export class MyLessonsService {
         enrolled: covers(enrolled, monthStart(now)),
       };
     });
+  }
+
+  /** LES-06 — the same check as {@link lesson}, every time: a reversal stops the next token. */
+  async playback(tenantId: string, studentId: string, id: string): Promise<LessonPlayback> {
+    const { lesson, student } = await withTenant(this.db, tenantId, async (tx) => {
+      const found = await this.watchable(tx, studentId, id, this.clock.now());
+      const [who] = await tx
+        .select({ studentNo: students.studentNo, phone: tenantUsers.phone })
+        .from(students)
+        .innerJoin(
+          tenantUsers,
+          and(eq(tenantUsers.tenantId, students.tenantId), eq(tenantUsers.id, students.userId)),
+        )
+        .where(eq(students.userId, studentId));
+      return { lesson: found.lesson, student: who };
+    });
+    if (!lesson.videoId) throw notAVideo();
+    // No name, no token: a video without a watermark cannot be traced.
+    if (!student?.phone) throw new Error('Student not found');
+    const watermark = `${student.studentNo} · ${watermarkPhone(student.phone)}`;
+    return this.videos.pass(tenantId, lesson.videoId, lesson.durationSec, watermark);
+  }
+
+  /** The one access decision (ADR 0010 §2): the lesson, or the refusal this student should see. */
+  private async watchable(tx: Tx, studentId: string, id: string, now: Date) {
+    const [lesson] = await tx
+      .select()
+      .from(lessons)
+      .where(and(eq(lessons.id, id), published(now)));
+    if (!lesson) throw lessonNotFound();
+    const enrolled = await this.enrolments(tx, studentId, lesson.classId);
+    if (lesson.access === 'paid') {
+      const access = await monthAccess(tx, studentId, lesson.classId);
+      if (access.get(lesson.month)?.unlocked !== true) {
+        if (!covers(enrolled, lesson.month)) throw lessonNotFound();
+        throw new AppException('PAYMENT_REQUIRED', 403, 'Pay this month to open the lesson');
+      }
+    }
+    return { lesson, enrolled };
   }
 
   private enrolments(tx: Tx, studentId: string, classId: string): Promise<Enrolment[]> {

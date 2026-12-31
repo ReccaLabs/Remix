@@ -4,7 +4,7 @@ import { z } from 'zod';
  * Queue names, a closed list (ADR 0012). One queue per kind of work so a slow import cannot
  * starve SMS. Add `invoices` / `reminders` here when those phases land.
  */
-export const QUEUES = ['sms', 'imports', 'fees', 'receipts', 'media'] as const;
+export const QUEUES = ['sms', 'imports', 'fees', 'receipts', 'media', 'videos'] as const;
 export type QueueName = (typeof QUEUES)[number];
 
 /** Valkey key prefix of every BullMQ key; keeps jobs apart from limiter/cache keys. */
@@ -94,6 +94,35 @@ export function mediaBusinessKey(p: z.output<typeof mediaPayload>): string {
   return 'media:cleanup_tick';
 }
 
+/**
+ * ADR 0010 §3 lesson videos: `sync` re-reads one video after a webhook (`event` is the hash of the
+ * webhook body, so a delivery that is repeated adds nothing), `remove` deletes the provider video
+ * of a deleted lesson, and `sweep` catches whatever those two missed (the tick fans out per tenant).
+ */
+const videoTenant = tenantId.refine((id) => id !== FEES_SYSTEM_TENANT);
+export const videosPayload = z.discriminatedUnion('kind', [
+  z.strictObject({
+    kind: z.literal('sync'),
+    tenantId: videoTenant,
+    lessonId: z.uuid(),
+    event: z.string().regex(/^[0-9a-f]{64}$/),
+  }),
+  z.strictObject({ kind: z.literal('remove'), tenantId: videoTenant, lessonId: z.uuid() }),
+  z.strictObject({ kind: z.literal('sweep_tick'), tenantId: z.literal(FEES_SYSTEM_TENANT) }),
+  z.strictObject({
+    kind: z.literal('sweep'),
+    tenantId: videoTenant,
+    /** The ten minutes this sweep belongs to, UTC. */
+    slot: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d0$/),
+  }),
+]);
+export function videosBusinessKey(p: z.output<typeof videosPayload>): string {
+  if (p.kind === 'sync') return `videos:sync:${p.tenantId}:${p.lessonId}:${p.event}`;
+  if (p.kind === 'remove') return `videos:remove:${p.tenantId}:${p.lessonId}`;
+  if (p.kind === 'sweep') return `videos:sweep:${p.tenantId}:${p.slot}`;
+  return 'videos:sweep_tick';
+}
+
 export interface JobDefinition<S extends z.ZodType> {
   schema: S;
   /** The business key: adding the same key twice is a no-op while the job exists. */
@@ -114,6 +143,14 @@ const DAY = 24 * HOUR;
 
 /** Every queue's contract. Keys must match {@link QUEUES} (checked by the type). */
 export const JOBS = {
+  videos: defineJob({
+    schema: videosPayload,
+    jobId: (p) => encodeURIComponent(videosBusinessKey(p)),
+    // Short provider calls; its own queue so an outage there cannot hold up slips.
+    concurrency: 4,
+    removeOnComplete: { age: DAY, count: 10000 },
+    removeOnFail: { age: 14 * DAY },
+  }),
   media: defineJob({
     schema: mediaPayload,
     jobId: (p) => encodeURIComponent(mediaBusinessKey(p)),

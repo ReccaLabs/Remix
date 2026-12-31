@@ -20,6 +20,8 @@ export const tenantSettings = pgTable('tenant_settings', {
   remindAfterDays: smallint('remind_after_days').notNull().default(1),
   bankDetails: jsonb('bank_details').$type<FeeSettings['bankDetails']>(),
   receiptAddress: text('receipt_address'), receiptPhone: text('receipt_phone'), receiptFooter: text('receipt_footer'),
+  /** This tenant's folder in the platform video library (ADR 0010 §3); made at the first upload. */
+  videoCollectionId: uuid('video_collection_id'),
 }, (t) => [
   unique('tenant_settings_tenant_id_id_key').on(t.tenantId, t.id),
   unique('tenant_settings_tenant_key').on(t.tenantId),

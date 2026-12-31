@@ -108,6 +108,45 @@ export const createYoutubeLessonSchema = z.strictObject({
 });
 export type CreateYoutubeLessonRequest = z.input<typeof createYoutubeLessonSchema>;
 
+/** LES-02 — a protected video. The file itself goes from the browser straight to the provider. */
+export const createVideoLessonSchema = z.strictObject({
+  classId: z.uuid(),
+  month: monthSchema,
+  title,
+  notes: notes.nullable().default(null),
+  access: z.enum(LESSON_ACCESS).default('paid'),
+  releaseAt: isoDateTime.optional(),
+});
+export type CreateVideoLessonRequest = z.input<typeof createVideoLessonSchema>;
+
+/**
+ * Where the browser sends the file (resumable TUS) and the headers to send with every request. The
+ * headers work for this one video until `expiresAt`; a longer upload asks for new ones.
+ */
+export const videoUploadSchema = z.object({
+  endpoint: z.url({ protocol: /^https$/ }),
+  headers: z.record(z.string(), z.string()),
+  expiresAt: isoDateTime,
+});
+export type VideoUploadTarget = z.infer<typeof videoUploadSchema>;
+
+export const createVideoLessonResponseSchema = z.object({
+  lesson: lessonSchema,
+  upload: videoUploadSchema,
+});
+export type CreateVideoLessonResponse = z.infer<typeof createVideoLessonResponseSchema>;
+
+/**
+ * LES-06 — a short-lived pass to play one video (ADR 0010 §4): the iframe address, when it stops
+ * working, and the text the page moves over the player. Never cache or log it.
+ */
+export const lessonPlaybackSchema = z.object({
+  url: z.url({ protocol: /^https$/ }),
+  expiresAt: isoDateTime,
+  watermark: z.string().min(1),
+});
+export type LessonPlayback = z.infer<typeof lessonPlaybackSchema>;
+
 /** The class cannot change: it decides who paid for the lesson. */
 export const updateLessonSchema = z
   .strictObject({

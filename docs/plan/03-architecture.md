@@ -179,7 +179,8 @@ platform (no tenant_id): platform_staff · platform_sessions · plans (mirrors @
 | --- | --- | --- |
 | `sms` | send, DLR update | 5× exponential; dead-letter + alert |
 | `payments` | process PayHere notify, reconcile (R2) | idempotent; 10× |
-| `media` | Bunny webhook → lesson Ready, recording import, PDF watermark, slip image normalise/OCR | 5× |
+| `media` | recording import, PDF watermark, slip image normalise/OCR | 5× |
+| `videos` | Bunny webhook → lesson Ready, provider delete, ten-minute sweep for lost webhooks | 5× |
 | `zoom` | create/update meetings, sync registrants (on payment), import attendance, refresh tokens | 5×; per-tenant concurrency 1 |
 | `billing` | daily usage snapshot, cycle close → platform invoice, dunning steps | cron |
 | `fees` | monthly invoice generation (1st, 00:05 Asia/Colombo), reminders | cron, idempotent per (tenant, month) |

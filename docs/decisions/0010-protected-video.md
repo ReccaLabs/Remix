@@ -35,8 +35,10 @@ A `lessons` row belongs to one class and one billing month. It has a source and 
 
 - One platform library per environment, one **collection per tenant**. BYO accounts are LES-12 (R2).
 - **Upload:** the API creates the video, then returns TUS headers whose signature is `SHA256(libraryId + apiKey + expires + videoId)`. The browser uploads straight to Bunny and can resume. The library API key never leaves the API. The signature covers one video id and expires; a long upload asks for a new signature for the *same* lesson.
-- **Webhook:** Bunny signs the raw body with HMAC-SHA256 using the library's read-only API key (`X-BunnyStream-Signature`). We compare in constant time over the raw bytes, before parsing. The payload is a hint, not a fact: after a valid signature we **read the video back** from Bunny for status, length and size. The library id must be ours, the tenant is found from our own row, unknown videos return 200 and change nothing, and a replay is a no-op.
-- A job re-reads videos stuck in `processing`, so a lost webhook does not leave a lesson hanging.
+- **Webhook:** Bunny signs the raw body with HMAC-SHA256 using the library's read-only API key (`X-BunnyStream-Signature`). We compare in constant time over the raw bytes, before parsing. The payload is a hint, not a fact: after a valid signature we **read the video back** from Bunny for status, length and size. The library id must be ours, the tenant is found from our own row, unknown videos return 200 and change nothing, and a replay is a no-op. (Bunny also numbers webhook statuses differently from its video API: 3 is "finished" in one and "transcoding" in the other.)
+- `lesson_videos` holds one row per provider video: tenant, size, and when it was removed at Bunny. `video_tenants(video_id)` is the only lookup without a tenant; it returns tenant ids and nothing else. That is why this table has RLS enabled but not forced, like `tenant_domains`, while `lessons` stays forced.
+- Work runs on the `videos` queue ([ADR 0012](0012-background-jobs.md)): `sync` after a webhook, `remove` after a lesson is deleted, and a `sweep` every ten minutes that re-reads videos without news and removes what a lost job left. An upload that has not arrived after 48 hours becomes `failed`.
+- A `ready` lesson stays ready unless its video no longer exists: a late or out-of-order answer must not take a lesson away from students.
 
 ### 4. Playback
 
