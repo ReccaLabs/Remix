@@ -4,6 +4,7 @@
     "students": "Students",
     "fees": "Fees & payments",
     "classes": "Classes",
+    "lessons": "Lessons",
     "more": "More",
     "timetable": "Timetable"
   },
@@ -16,6 +17,7 @@
     "fees": "Fees & payments",
     "feesShort": "Fees",
     "classes": "Classes",
+    "lessons": "Lessons",
     "more": "More",
     "settings": "Settings"
   },
@@ -81,13 +83,15 @@
     "hallsLink": "Halls",
     "hallsHint": "The rooms you teach in.",
     "timetableLink": "Timetable",
-    "timetableHint": "This week's classes at a glance."
+    "timetableHint": "This week's classes at a glance.",
+    "lessonsLink": "Lessons",
+    "lessonsHint": "Videos, YouTube links and PDFs for your classes."
   },
   "soon": {
     "title": "Coming soon",
     "students": "The student list, import and profiles are coming next.",
     "fees": "Invoices, payments and the bank-slip queue are coming soon.",
-    "more": "Lessons, live classes, settings and integrations will be listed here.",
+    "more": "Live classes and integrations will be listed here.",
     "backHome": "Back to the dashboard"
   }
 }

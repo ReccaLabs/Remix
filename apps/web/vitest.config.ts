@@ -8,6 +8,10 @@ export default defineConfig({
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),
+      // Uploads run in the browser; under Node the package would resolve to its Node build.
+      'tus-js-client': fileURLToPath(
+        new URL('./node_modules/tus-js-client/lib.es5/browser/index.js', import.meta.url),
+      ),
       // `server-only` throws outside a React Server environment; tests import server code directly.
       'server-only': fileURLToPath(new URL('./test/server-only-stub.ts', import.meta.url)),
     },

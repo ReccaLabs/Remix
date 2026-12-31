@@ -6,6 +6,7 @@ beforeAll(() => {
   vi.stubEnv('TENANT_BASE_DOMAINS', 'localhost');
   vi.stubEnv('PLATFORM_HOSTS', 'admin.localhost');
   vi.stubEnv('STORAGE_ORIGIN', 'http://127.0.0.1:8333');
+  vi.stubEnv('VIDEO_UPLOAD_ORIGIN', 'https://video.bunnycdn.com');
 });
 
 afterEach(() => {
@@ -125,14 +126,20 @@ describe('proxy', () => {
     ])
       expect(await formAction(url)).toBe("form-action 'self'");
   });
-  it('lets only the slip pages reach the storage origin (ADR 0009)', async () => {
+  it('opens storage and the video service only where files are sent or shown', async () => {
     const csp = async (url: string) => (await run(url)).headers.get('content-security-policy') ?? '';
-    for (const path of ['/app/pay', '/admin/fees']) {
-      const policy = await csp(`http://kamalphysics.localhost:3001${path}`);
-      expect(policy).toContain("connect-src 'self' http://127.0.0.1:8333");
-      expect(policy).toMatch(/img-src [^;]*http:\/\/127\.0\.0\.1:8333/);
-    }
-    for (const url of ['http://kamalphysics.localhost:3001/app', 'http://kamalphysics.localhost:3001/admin/students', 'http://admin.localhost:3001/admin/fees'])
+    const tenant = 'http://kamalphysics.localhost:3001';
+    const storage = 'http://127.0.0.1:8333';
+    const video = 'https://video.bunnycdn.com';
+    // Slip pages show images from storage (ADR 0009).
+    for (const path of ['/app/pay', '/admin/fees'])
+      expect(await csp(tenant + path)).toMatch(/img-src [^;]*http:\/\/127\.0\.0\.1:8333/);
+    expect(await csp(`${tenant}/app/pay`)).toContain(`connect-src 'self' ${storage};`);
+    // Uploads go on across admin pages, so every admin page may send lesson files (LES-02/04).
+    for (const path of ['/admin', '/admin/lessons', '/admin/students', '/admin/fees'])
+      expect(await csp(tenant + path)).toContain(`connect-src 'self' ${storage} ${video};`);
+    expect(await csp(`${tenant}/admin/lessons`)).not.toMatch(/img-src [^;]*127\.0\.0\.1/);
+    for (const url of [`${tenant}/app`, `${tenant}/login`, `${tenant}/administer`, 'http://admin.localhost:3001/admin/fees'])
       expect(await csp(url)).toContain("connect-src 'self';");
   });
 });

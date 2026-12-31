@@ -1,6 +1,7 @@
+import { can } from '@remix/types';
 import { tenantAccess, type SessionResponse } from '@remix/types/api';
 import { ShellTenant } from '@remix/ui';
-import { BookOpen, LayoutDashboard, Menu, Settings, Users, Wallet } from 'lucide-react';
+import { BookOpen, LayoutDashboard, Menu, PlayCircle, Settings, Users, Wallet } from 'lucide-react';
 import type { Metadata } from 'next';
 import { getTranslations } from 'next-intl/server';
 import type { ReactNode } from 'react';
@@ -11,6 +12,7 @@ import { ShellHeader, shellTenantProps } from '@/components/shell/shell-header';
 import { settingsSections } from '@/components/settings/settings-nav';
 import { StatusPage } from '@/components/status-page';
 import { TenantUnavailable, unavailableMetadata } from '@/components/tenant/tenant-unavailable';
+import { UploadsProvider } from '@/components/uploads/uploads-provider';
 import { ADMIN_PATHS, TENANT_PATHS } from '@/lib/paths';
 import { getTenant, problemCode, requireStaff } from '@/server/api';
 import { formatRoles } from '@/server/staff';
@@ -59,6 +61,9 @@ export default async function AdminLayout({ children }: { children: ReactNode })
     { href: ADMIN_PATHS.home, label: t('nav.dashboard'), icon: <LayoutDashboard />, exact: true },
     { href: ADMIN_PATHS.students, label: t('nav.students'), icon: <Users /> },
     { href: ADMIN_PATHS.classes, label: t('nav.classes'), icon: <BookOpen /> },
+    ...(can(session.user.roles, 'lessons.read')
+      ? [{ href: ADMIN_PATHS.lessons, label: t('nav.lessons'), icon: <PlayCircle /> }]
+      : []),
     { href: ADMIN_PATHS.fees, label: t('nav.fees'), icon: <Wallet /> },
     // Settings: owners (General, Theme, Staff) and admins (Halls); nobody else has a page there.
     ...(settingsSections(session.user.roles).length > 0
@@ -74,7 +79,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
   ];
 
   return (
-    <IntlIsland namespaces={['common']}>
+    <IntlIsland namespaces={['common', 'uploads']}>
       <AppFrame
         kind="admin"
         nav={nav}
@@ -91,7 +96,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
           />
         }
       >
-        {children}
+        <UploadsProvider>{children}</UploadsProvider>
       </AppFrame>
     </IntlIsland>
   );

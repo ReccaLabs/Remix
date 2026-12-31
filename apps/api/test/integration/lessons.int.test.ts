@@ -140,6 +140,9 @@ describe('lessons LES-01/03/05/07/08, real Postgres RLS', () => {
       expect(all.items.map((l) => l.id)).toEqual([later, now, old]);
       expect(all.items.map((l) => l.status)).toEqual(['scheduled', 'ready', 'ready']);
       expect((await get('&month=2026-09-01')).items.map((l) => l.id)).toEqual([old]);
+      expect((await get('&source=youtube')).items).toHaveLength(3);
+      expect((await get('&source=video')).items).toEqual([]);
+      expectProblem(await staff.admin.api.get(`${ADMIN}?source=other`), 400, 'VALIDATION_FAILED');
       // `%` is a character here, not a wildcard.
       expect((await get(`&q=${encodeURIComponent('100%')}`)).items.map((l) => l.id)).toEqual([old]);
       expect((await get(`&q=${encodeURIComponent('%')}`)).items).toHaveLength(1);

@@ -228,11 +228,13 @@
       "hall": "Hall: {hall}",
       "online": "Taught online"
     },
+    "lessons": {
+      "title": "Lessons of this class",
+      "body": "Videos, YouTube links and PDFs are on the Lessons page.",
+      "open": "Open lessons",
+      "noAccess": "Your role can't open lessons."
+    },
     "later": {
-      "lessons": {
-        "title": "Lessons come in a later phase",
-        "body": "Recorded and live lessons for this class will be listed here."
-      },
       "fees": {
         "title": "Fees come in a later phase",
         "body": "Monthly fees, payments and unpaid students of this class will be listed here."

@@ -1,3 +1,4 @@
+import { can } from '@remix/types';
 import { ShellUser } from '@remix/ui';
 import {
   CalendarDays,
@@ -7,6 +8,7 @@ import {
   Menu,
   MessageSquareText,
   Palette,
+  PlayCircle,
   ReceiptText,
   Settings,
 } from 'lucide-react';
@@ -22,9 +24,9 @@ import { requireStaff } from '@/server/api';
 import { formatRoles } from '@/server/staff';
 import { adminMetadata } from '@/server/metadata';
 
-// Admin "More" (Admin Dashboard Mobile 17b): the signed-in person and Log out, the timetable and
-// the settings pages this person may open; lessons, live classes and integrations are listed here
-// as they are built.
+// Admin "More" (Admin Dashboard Mobile 17b): the signed-in person and Log out, the
+// timetable, lessons and the settings pages this person may open; live classes and integrations
+// are listed here as they are built.
 
 export const generateMetadata = () => adminMetadata('more');
 
@@ -91,6 +93,16 @@ export default async function MorePage() {
       hint: t('timetableHint'),
       icon: <CalendarDays aria-hidden size={20} className="flex-none text-muted" />,
     },
+    ...(can(session.user.roles, 'lessons.read')
+      ? [
+          {
+            href: ADMIN_PATHS.lessons,
+            title: t('lessonsLink'),
+            hint: t('lessonsHint'),
+            icon: <PlayCircle aria-hidden size={20} className="flex-none text-muted" />,
+          },
+        ]
+      : []),
     ...settingsSections(session.user.roles).map((section) => links[section]),
   ];
 

@@ -35,6 +35,9 @@ export const DATABASE_URL =
  */
 export const STORAGE_ORIGIN = `http://127.0.0.1:${composePort('S3_PORT', '8333')}`;
 
+/** Upload host of the API's mock video provider. Nothing answers there: journeys route it. */
+export const VIDEO_UPLOAD_ORIGIN = 'https://video.mock.invalid';
+
 export type TenantSlug = 'kamalphysics' | 'royalscience' | 'closedacademy';
 
 /** `http://<slug>.localhost:<port>`; Chromium resolves `*.localhost` to loopback by itself. */

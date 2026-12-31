@@ -73,8 +73,14 @@ Every journey runs in two projects: desktop Chrome and a 390 px wide Pixel-class
 | `invoices-reminders` (J-09) | overdue filter on the Invoices tab, "Send reminder SMS to N unpaid", cost preview, queued count, wallet debited exactly the previewed cost, an identical replay charges nothing; a cashier has no SMS controls |
 | `locked-months` (J-05, Phase 3 part) | unpaid months are listed unpaid and locked by the unlock rule, a student is refused every staff money action, paying one month unlocks only that month, a reversal locks it again. The playback-token and Zoom-join half is a `test.fixme` until Phases 4-5 |
 
+## Phase 4 lesson journeys
+
+| Spec | Journey |
+| --- | --- |
+| `lessons` (LES-01…05, staff side) | the teacher adds a video with a PDF, the connection drops once, the upload goes on while another admin page opens and finishes, the PDF passes the real check in real storage; then a YouTube link, filters, edit and delete. The video service is answered by the test (`page.route`), the TUS client and the CSP are real |
+
 These need SeaweedFS (`pnpm dev:stack` starts it; CI starts the `s3` compose service). The API and web
-servers are started with its dev-only keys (`STORAGE_S3_*`, `STORAGE_ORIGIN`, see `playwright.config.ts`).
+servers are started with its dev-only keys (`STORAGE_S3_*`, `STORAGE_ORIGIN`, `VIDEO_UPLOAD_ORIGIN`, see `playwright.config.ts`).
 Fixtures in `support/money.ts` append invoice months for seeded students (each journey has its own
 student window), credit the test tenant's SMS wallet as the owner role, and undo payments through the
 owner's reversal API, so history stays append-only and a retried run starts clean. `loginStaffCached`

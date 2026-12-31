@@ -7,11 +7,12 @@ import {
   type DataTableColumn,
 } from '@remix/ui';
 import type { ClassDetail, ClassSchedule } from '@remix/types/api';
-import { CalendarClock, ChevronLeft, Pencil } from 'lucide-react';
+import { CalendarClock, ChevronLeft, Pencil, PlayCircle } from 'lucide-react';
 import Link from 'next/link';
 import { getFormatter, getLocale, getTranslations } from 'next-intl/server';
 import type { ReactNode } from 'react';
 import { endTime, formatFee, formatTime } from '@/lib/classes';
+import { lessonsHref } from '@/lib/lessons';
 import { ADMIN_PATHS } from '@/lib/paths';
 import { formatSlot, sortedSchedule } from '@/lib/schedule';
 import { ClassArchive } from './class-archive';
@@ -236,8 +237,31 @@ export async function ScheduleTab({ cls }: { cls: ClassDetail }) {
   );
 }
 
-/** Lessons, Fees and Attendance exist in later phases: an honest empty state, no invented data. */
-export async function LaterTab({ tab }: { tab: 'lessons' | 'fees' | 'attendance' }) {
+/** The class's lessons live on the Lessons page, filtered to this class. */
+export async function LessonsTab({ classId, canRead }: { classId: string; canRead: boolean }) {
+  const t = await getTranslations('classes.detail.lessons');
+  return (
+    <EmptyState
+      className="bg-surface border-line rounded-lg border"
+      icon={<PlayCircle />}
+      title={t('title')}
+      description={t(canRead ? 'body' : 'noAccess')}
+      action={
+        canRead ? (
+          <Link
+            href={lessonsHref(ADMIN_PATHS.lessons, { classId })}
+            className={buttonClass({ variant: 'secondary' })}
+          >
+            {t('open')}
+          </Link>
+        ) : undefined
+      }
+    />
+  );
+}
+
+/** Fees and Attendance exist in later phases: an honest empty state, no invented data. */
+export async function LaterTab({ tab }: { tab: 'fees' | 'attendance' }) {
   const t = await getTranslations('classes.detail.later');
   return (
     <EmptyState

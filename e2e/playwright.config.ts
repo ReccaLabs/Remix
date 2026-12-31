@@ -1,5 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
-import { API_PORT, DATABASE_URL, STORAGE_ORIGIN, WEB_PORT, repoRoot } from './support/env';
+import { API_PORT, DATABASE_URL, STORAGE_ORIGIN, VIDEO_UPLOAD_ORIGIN, WEB_PORT, repoRoot } from './support/env';
 
 /**
  * Phase 1 and Phase 2 journeys against the real stack: browser -> built web app -> built API
@@ -98,6 +98,8 @@ export default defineConfig({
               PLATFORM_HOSTS: 'admin.localhost',
               // The CSP lets /app/pay and /admin/fees PUT slip photos to and load them from here.
               STORAGE_ORIGIN,
+              // Lesson videos: the mock provider's upload host, answered by the journey itself.
+              VIDEO_UPLOAD_ORIGIN,
             },
           },
         ],

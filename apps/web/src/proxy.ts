@@ -30,14 +30,18 @@ export async function proxy(request: NextRequest) {
   const rawHost = request.headers.get('host');
   const decision = decideRoute(request.nextUrl.pathname, classifyHost(rawHost, hostConfig()));
 
+  const { pathname } = request.nextUrl;
+  const tenantAdmin =
+    decision.action === 'rewrite' &&
+    decision.area === 'tenant' &&
+    (pathname === '/admin' || pathname.startsWith('/admin/'));
+  const env = getEnv();
+
   const nonce = createNonce();
   const requestId = resolveRequestId(request.headers.get(REQUEST_HEADERS.requestId));
   const headers = securityHeaders({
     nonce,
-    allowCamera:
-      decision.action === 'rewrite' &&
-      decision.area === 'tenant' &&
-      (request.nextUrl.pathname === '/admin' || request.nextUrl.pathname.startsWith('/admin/')),
+    allowCamera: tenantAdmin,
     allowPayhereCheckout:
       decision.action === 'rewrite' &&
       decision.area === 'tenant' &&
@@ -49,8 +53,13 @@ export async function proxy(request: NextRequest) {
       decision.action === 'rewrite' &&
       decision.area === 'tenant' &&
       (request.nextUrl.pathname === '/app/pay' || request.nextUrl.pathname === '/admin/fees')
-        ? getEnv().STORAGE_ORIGIN
+        ? env.STORAGE_ORIGIN
         : undefined,
+    // Every admin page, not only Lessons: moving between pages keeps the first page's policy, and
+    // an upload goes on while its owner opens another page.
+    uploadOrigins: tenantAdmin
+      ? [env.STORAGE_ORIGIN, env.VIDEO_UPLOAD_ORIGIN].filter((origin) => origin !== undefined)
+      : [],
     isDev: process.env.NODE_ENV === 'development',
     hsts: process.env.NODE_ENV === 'production',
   });

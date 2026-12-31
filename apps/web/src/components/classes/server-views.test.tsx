@@ -18,6 +18,7 @@ import {
   ClassKpis,
   ClassTabs,
   LaterTab,
+  LessonsTab,
   parseClassTab,
   ScheduleTab,
 } from './class-detail';
@@ -368,8 +369,14 @@ describe('class detail', () => {
     await renderServer(LaterTab({ tab: 'attendance' }));
     expect(screen.getByText('Attendance comes in a later phase')).toBeInTheDocument();
     cleanup();
-    await renderServer(LaterTab({ tab: 'lessons' }));
-    expect(screen.getByText('Lessons come in a later phase')).toBeInTheDocument();
+    await renderServer(LessonsTab({ classId: 'c1', canRead: true }));
+    expect(screen.getByRole('link', { name: 'Open lessons' })).toHaveAttribute(
+      'href',
+      '/admin/lessons?classId=c1',
+    );
+    cleanup();
+    await renderServer(LessonsTab({ classId: 'c1', canRead: false }));
+    expect(screen.queryByRole('link')).not.toBeInTheDocument();
   });
 });
 

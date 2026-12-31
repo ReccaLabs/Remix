@@ -1,0 +1,190 @@
+{
+  "title": "Lessons",
+  "count": "{count, plural, one {# lesson} other {# lessons}}",
+  "countMore": "Showing the newest {count}. Use the filters to find older lessons.",
+  "add": "Add lesson",
+  "tableCaption": "Lessons",
+  "filters": {
+    "label": "Search and filter lessons",
+    "search": "Search by title",
+    "searchButton": "Search",
+    "class": "Class",
+    "allClasses": "All classes",
+    "month": "Month",
+    "allMonths": "All months",
+    "clear": "Clear filters",
+    "source": "Kind of lesson",
+    "all": "All",
+    "video": "Video",
+    "youtube": "YouTube",
+    "pdf": "PDF"
+  },
+  "columns": {
+    "title": "Lesson",
+    "class": "Class · month",
+    "source": "Source",
+    "access": "Who can watch",
+    "views": "Views",
+    "status": "Status",
+    "release": "Release"
+  },
+  "classMonth": "{className} · {month}",
+  "viewsPending": "Not available yet",
+  "withTute": "PDF attached",
+  "source": {
+    "video": "Protected video",
+    "youtube": "YouTube",
+    "pdf": "PDF"
+  },
+  "status": {
+    "uploading": "Uploading",
+    "processing": "Processing",
+    "scheduled": "Scheduled",
+    "ready": "Ready",
+    "failed": "Failed"
+  },
+  "access": {
+    "paid": "Paid students",
+    "paidMonth": "Paid students · {month}",
+    "free": "Everyone (free)"
+  },
+  "empty": {
+    "title": "No lessons yet",
+    "body": "Upload a video, add a YouTube link or share a PDF. Students see it on their class page."
+  },
+  "emptyFiltered": {
+    "title": "No lessons match",
+    "body": "Try a different search or clear the filters."
+  },
+  "noClasses": {
+    "title": "You have no classes yet",
+    "body": "A lesson belongs to a class. It can be added once you have one."
+  },
+  "loadError": {
+    "title": "We couldn't load the lessons",
+    "body": "Check your internet connection and try again.",
+    "retry": "Try again"
+  },
+  "errors": {
+    "forbidden": "Your role isn't allowed to do this, or you've been signed out.",
+    "conflict": "Something changed in the meantime. Close this panel, refresh the page and try again.",
+    "planLimit": "Your plan doesn't allow this.",
+    "validation": "Some details aren't valid. Check the form and try again.",
+    "rateLimited": "Too many requests. Wait a minute and try again.",
+    "notFound": "We couldn't find that lesson or class. It may have been removed.",
+    "network": "We couldn't reach the server. Check your internet connection and try again.",
+    "unexpected": "Something went wrong. Please try again.",
+    "video": "The video service isn't answering. Nothing was saved. Try again in a few minutes."
+  },
+  "form": {
+    "title": "Add lesson",
+    "kind": "What do you want to add?",
+    "kinds": {
+      "video": "Upload video",
+      "youtube": "YouTube link",
+      "pdf": "PDF"
+    },
+    "class": "Class",
+    "chooseClass": "Choose a class",
+    "month": "Month",
+    "monthHint": "Students who paid for this month can open it.",
+    "video": "Video file",
+    "videoHint": "MP4 works best. It is protected and can only be watched in ReMix.",
+    "pdf": "PDF file",
+    "pdfHint": "Up to 50 MB, without a password.",
+    "youtube": "YouTube link",
+    "youtubeWarning": "YouTube videos are not protected. Anyone with the link can watch or share them. Use this for free previews only.",
+    "lessonTitle": "Title",
+    "titlePlaceholder": "Lesson 16 · Doppler effect",
+    "notes": "Notes for students",
+    "optional": "optional",
+    "tute": "Attach a tute (PDF)",
+    "tuteHint": "Up to 50 MB, without a password. Each student gets a copy with their own name on it.",
+    "release": "Release",
+    "releaseHint": "Sri Lanka time. Leave empty to publish as soon as it is ready.",
+    "access": "Who can watch",
+    "cancel": "Cancel",
+    "submit": {
+      "video": "Save and upload",
+      "youtube": "Save lesson",
+      "pdf": "Save and upload"
+    },
+    "saving": "Saving…",
+    "saved": "Lesson saved",
+    "errors": {
+      "required": "Fill this in.",
+      "invalid": "Check this.",
+      "youtube": "Paste a link to one YouTube video.",
+      "videoMissing": "Choose a video file.",
+      "videoType": "This isn't a video file.",
+      "videoEmpty": "This file is empty.",
+      "pdfMissing": "Choose a PDF file.",
+      "pdfType": "Choose a PDF file.",
+      "pdfTooLarge": "This file is larger than 50 MB.",
+      "pdfEmpty": "This file is empty.",
+      "archived": "This class is archived."
+    }
+  },
+  "started": {
+    "saved": "“{title}” is saved.",
+    "closePanel": "You can close this panel and go on working. Keep ReMix open until the upload finishes.",
+    "video": "After the upload, preparing the video takes 10 to 20 minutes. Students see it when it is ready.",
+    "pdf": "After the upload we check the file. That usually takes less than a minute.",
+    "close": "Close"
+  },
+  "edit": {
+    "title": "Lesson",
+    "class": "Class",
+    "source": "Source",
+    "length": "Length",
+    "minutes": "{count, plural, =0 {less than a minute} other {# min}}",
+    "openYoutube": "Open on YouTube",
+    "newTab": "(opens in a new tab)",
+    "save": "Save changes",
+    "saved": "Changes saved",
+    "releaseHint": "Sri Lanka time. Empty it to publish now.",
+    "state": {
+      "uploading": "The upload isn't finished. Choose the same file to go on where it stopped.",
+      "processing": "The video is being prepared. This usually takes 10 to 20 minutes.",
+      "failed": "The video could not be used. Delete this lesson and add it again, if possible as an MP4 file.",
+      "scheduled": "Ready. Students see it from {date}.",
+      "ready": "Students can open this lesson."
+    },
+    "resume": "Continue upload",
+    "check": "Check again",
+    "checked": "Still being prepared.",
+    "notArrived": "The video has not arrived completely yet.",
+    "delete": {
+      "button": "Delete lesson",
+      "title": "Delete “{title}”?",
+      "body": "Students can't open it any more, and its video and PDF are deleted. This can't be undone.",
+      "confirm": "Delete lesson",
+      "cancel": "Keep it",
+      "done": "Lesson deleted"
+    }
+  },
+  "tute": {
+    "title": "Tute (PDF)",
+    "none": "No PDF attached.",
+    "add": "Upload PDF",
+    "replace": "Upload another PDF",
+    "download": "Download",
+    "remove": "Remove PDF",
+    "removeTitle": "Remove “{name}”?",
+    "removeBody": "Students can't download it any more. You can attach another PDF afterwards.",
+    "removeConfirm": "Remove PDF",
+    "keep": "Keep it",
+    "status": {
+      "uploading": "Not uploaded yet",
+      "processing": "Checking",
+      "ready": "Ready",
+      "failed": "Not accepted"
+    },
+    "failure": {
+      "unreadable": "This file isn't a readable PDF. Export it again and upload the new file.",
+      "password": "This PDF has a password. Save a copy without one and upload that.",
+      "too_complex": "This PDF is too heavy to process. Save it with smaller pictures and try again.",
+      "not_uploaded": "The file never arrived. Upload it again."
+    }
+  }
+}

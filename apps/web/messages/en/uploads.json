@@ -1,0 +1,25 @@
+{
+  "title": "{count, plural, one {# upload} other {# uploads}}",
+  "region": "Uploads",
+  "video": "Video",
+  "tute": "PDF",
+  "progress": "{title}: {file}",
+  "size": "{value, number} {unit}",
+  "sent": "{sent} of {total}",
+  "left": "{minutes, plural, =0 {less than a minute left} one {about # minute left} other {about # minutes left}}",
+  "state": {
+    "uploading": "Uploading",
+    "finishing": "Finishing",
+    "done": "Uploaded",
+    "failed": "Stopped"
+  },
+  "failed": {
+    "network": "The connection was lost. We will try again when you are back online.",
+    "rejected": "The upload was not accepted. Try again.",
+    "gone": "This lesson was deleted."
+  },
+  "keepOpen": "Keep ReMix open until the upload finishes.",
+  "retry": "Try again",
+  "cancel": "Stop upload",
+  "dismiss": "Hide"
+}

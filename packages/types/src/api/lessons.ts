@@ -122,6 +122,7 @@ export type MyTuteDownload = z.infer<typeof myTuteDownloadSchema>;
 export const listLessonsQuerySchema = z.strictObject({
   classId: z.uuid().optional(),
   month: monthSchema.optional(),
+  source: z.enum(LESSON_SOURCES).optional(),
   q: z.string().trim().max(80).optional(),
 });
 export type ListLessonsQuery = z.input<typeof listLessonsQuerySchema>;

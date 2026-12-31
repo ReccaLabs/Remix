@@ -5,12 +5,14 @@ import type common from '../../messages/en/common.json';
 import type importMessages from '../../messages/en/import.json';
 import type errors from '../../messages/en/errors.json';
 import type fees from '../../messages/en/fees.json';
+import type lessons from '../../messages/en/lessons.json';
 import type platform from '../../messages/en/platform.json';
 import type portal from '../../messages/en/portal.json';
 import type settings from '../../messages/en/settings.json';
 import type staff from '../../messages/en/staff.json';
 import type students from '../../messages/en/students.json';
 import type tenant from '../../messages/en/tenant.json';
+import type uploads from '../../messages/en/uploads.json';
 import type { Locale } from './config';
 
 /** One file per namespace in messages/<locale>/. English is the reference for key types. */
@@ -28,6 +30,8 @@ export const NAMESPACES = [
   'classes',
   'settings',
   'fees',
+  'lessons',
+  'uploads',
 ] as const;
 
 export type Namespace = (typeof NAMESPACES)[number];
@@ -46,6 +50,8 @@ export interface Messages {
   classes: typeof classes;
   settings: typeof settings;
   fees: typeof fees;
+  lessons: typeof lessons;
+  uploads: typeof uploads;
 }
 
 declare module 'next-intl' {

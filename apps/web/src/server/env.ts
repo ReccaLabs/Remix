@@ -28,6 +28,13 @@ const hostList = z.string().transform((value, ctx) => {
   return hosts;
 });
 
+const optionalOrigin = z
+  .url({ protocol: /^https?$/, abort: true })
+  .refine((url) => new URL(url).origin === url.replace(/\/+$/, ''), 'Use an origin only, without a path')
+  .transform((url) => new URL(url).origin)
+  .optional()
+  .or(z.literal('').transform(() => undefined));
+
 export const envSchema = z.object({
   /** Where the web server reaches the API directly (private network), e.g. http://api:4000. */
   API_INTERNAL_URL: z.url({ protocol: /^https?$/ }).transform((url) => url.replace(/\/+$/, '')),
@@ -39,12 +46,12 @@ export const envSchema = z.object({
    * ADR 0009: origin of the private slip bucket (R2 / dev SeaweedFS) that browsers PUT slip
    * photos to and load signed slip images from. Origin only; the CSP allows exactly this.
    */
-  STORAGE_ORIGIN: z
-    .url({ protocol: /^https?$/ })
-    .refine((url) => new URL(url).origin === url.replace(/\/+$/, ''), 'Use an origin only, without a path')
-    .transform((url) => new URL(url).origin)
-    .optional()
-    .or(z.literal('').transform(() => undefined)),
+  STORAGE_ORIGIN: optionalOrigin,
+  /**
+   * LES-02: origin of the video service browsers upload lesson videos to
+   * (https://video.bunnycdn.com). Origin only; the CSP of admin pages allows exactly this.
+   */
+  VIDEO_UPLOAD_ORIGIN: optionalOrigin,
 });
 
 export type Env = z.output<typeof envSchema>;

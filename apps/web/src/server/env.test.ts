@@ -45,6 +45,20 @@ describe('parseEnv', () => {
     expect(() => parseEnv({ ...valid, [key]: value })).toThrow(/Invalid apps\/web environment/);
   });
 
+  it('takes origins of storage and the video service, and nothing more than an origin', () => {
+    const origins = {
+      STORAGE_ORIGIN: 'http://127.0.0.1:8333',
+      VIDEO_UPLOAD_ORIGIN: 'https://video.bunnycdn.com/',
+    };
+    expect(parseEnv({ ...valid, ...origins })).toMatchObject({
+      STORAGE_ORIGIN: 'http://127.0.0.1:8333',
+      VIDEO_UPLOAD_ORIGIN: 'https://video.bunnycdn.com',
+    });
+    expect(parseEnv({ ...valid, VIDEO_UPLOAD_ORIGIN: '' }).VIDEO_UPLOAD_ORIGIN).toBeUndefined();
+    for (const bad of ['https://video.bunnycdn.com/tusupload', '*', "https: 'unsafe-inline'"])
+      expect(() => parseEnv({ ...valid, VIDEO_UPLOAD_ORIGIN: bad })).toThrow(/VIDEO_UPLOAD_ORIGIN/);
+  });
+
   it('names the broken variable in the error', () => {
     expect(() => parseEnv({ ...valid, PLATFORM_HOSTS: undefined })).toThrow(/PLATFORM_HOSTS/);
   });

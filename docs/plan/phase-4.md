@@ -43,4 +43,5 @@ Order: 4-A → (4-B ∥ 4-C) → (4-D ∥ 4-F) → 4-E → 4-G → 4-S.
 | 4-A Lessons core | built, waiting for review ([report](reports/p4-a-lessons-core.md)) |
 | 4-B Bunny video | built on the mock provider, waiting for review and a Bunny test library ([report](reports/p4-b-bunny-video.md)) |
 | 4-C Tutes | built, API only, waiting for review ([report](reports/p4-c-pdf-tutes.md)) |
-| 4-D … 4-S | waiting |
+| 4-D Admin UI | built, waiting for review ([report](reports/p4-d-lessons-ui.md)) |
+| 4-E … 4-S | waiting |

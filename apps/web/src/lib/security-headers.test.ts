@@ -74,6 +74,20 @@ describe('buildCsp storage origin (ADR 0009)', () => {
   });
 });
 
+describe('buildCsp upload origins (LES-02/04)', () => {
+  it('adds them to connect-src only, once each', () => {
+    const storage = 'https://acct.r2.cloudflarestorage.com';
+    const video = 'https://video.bunnycdn.com';
+    const d = directives(
+      buildCsp({ nonce: 'n', isDev: false, storageOrigin: storage, uploadOrigins: [storage, video] }),
+    );
+    expect(d.get('connect-src')).toEqual(["'self'", storage, video]);
+    expect(d.get('img-src')).not.toContain(video);
+    expect(d.get('media-src')).toEqual(["'self'"]);
+    expect(d.has('frame-src')).toBe(false);
+  });
+});
+
 describe('buildCsp (development)', () => {
   it('permits only the exact PayHere actions when the Payments page opts in', () => {
     const policy = buildCsp({ nonce: 'sample', isDev: false, allowPayhereCheckout: true });

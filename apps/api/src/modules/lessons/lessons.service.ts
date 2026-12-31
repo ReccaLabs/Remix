@@ -67,6 +67,7 @@ export class LessonsService {
           scope ? inIds(lessons.classId, scope) : undefined,
           query.classId ? eq(lessons.classId, query.classId) : undefined,
           query.month ? eq(lessons.month, query.month) : undefined,
+          query.source ? eq(lessons.source, query.source) : undefined,
           query.q ? ilike(lessons.title, `%${escapeLike(query.q)}%`) : undefined,
         ),
         LESSON_LIST_LIMIT + 1,

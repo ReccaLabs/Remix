@@ -18,6 +18,11 @@ export interface CspOptions {
    * signed slip images). Exactly one origin, added to connect-src and img-src.
    */
   storageOrigin?: string;
+  /**
+   * LES-02/04: where admin pages upload lesson files to (video service, private storage). Exact
+   * origins, connect-src only.
+   */
+  uploadOrigins?: readonly string[];
 }
 
 /** 128-bit random nonce, base64. Unpredictable and unique per request. */
@@ -26,8 +31,9 @@ export function createNonce(): string {
   return btoa(String.fromCharCode(...bytes));
 }
 
-export function buildCsp({ nonce, isDev, allowPayhereCheckout = false, storageOrigin }: CspOptions): string {
+export function buildCsp({ nonce, isDev, allowPayhereCheckout = false, storageOrigin, uploadOrigins = [] }: CspOptions): string {
   const n = `'nonce-${nonce}'`;
+  const connect = new Set([...(storageOrigin ? [storageOrigin] : []), ...uploadOrigins]);
   const directives: Record<string, string[]> = {
     'default-src': ["'self'"],
     // 'strict-dynamic': only nonce'd scripts (Next's runtime + chunks) and what they load run.
@@ -41,7 +47,7 @@ export function buildCsp({ nonce, isDev, allowPayhereCheckout = false, storageOr
     // pipeline lands). Images cannot run script; http: stays blocked.
     'img-src': ["'self'", 'data:', 'blob:', 'https:', ...(storageOrigin ? [storageOrigin] : [])],
     'font-src': ["'self'"],
-    'connect-src': ["'self'", ...(storageOrigin ? [storageOrigin] : [])],
+    'connect-src': ["'self'", ...connect],
     'media-src': ["'self'"],
     'object-src': ["'none'"],
     'base-uri': ["'none'"],

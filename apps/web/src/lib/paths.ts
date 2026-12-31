@@ -31,6 +31,7 @@ export const ADMIN_PATHS = {
   students: '/admin/students',
   fees: '/admin/fees',
   classes: '/admin/classes',
+  lessons: '/admin/lessons',
   more: '/admin/more',
   /** CLS-06 — the weekly timetable. */
   timetable: '/admin/classes/timetable',

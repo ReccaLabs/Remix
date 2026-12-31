@@ -8,6 +8,7 @@ import {
   ClassKpis,
   ClassTabs,
   LaterTab,
+  LessonsTab,
   parseClassTab,
   ScheduleTab,
 } from '@/components/classes/class-detail';
@@ -20,8 +21,8 @@ import { classesMetadata } from '@/server/classes-metadata';
 import { loadClassOptions } from '@/server/people';
 
 /**
- * Class detail (8c desktop, 8e phone). The tab is `?tab=`; Lessons, Fees and Attendance belong to
- * later phases and show an empty state. A teacher reaches only their own classes (the API answers
+ * Class detail (8c desktop, 8e phone). The tab is `?tab=`; Lessons links to
+ * the Lessons page; Fees and Attendance belong to later phases and show an empty state. A teacher reaches only their own classes (the API answers
  * 404 otherwise).
  */
 
@@ -94,7 +95,10 @@ export default async function ClassDetailPage({
           )
         ) : null}
         {tab === 'schedule' ? <ScheduleTab cls={cls} /> : null}
-        {tab === 'lessons' || tab === 'fees' || tab === 'attendance' ? (
+        {tab === 'lessons' ? (
+          <LessonsTab classId={id} canRead={can(roles, 'lessons.read')} />
+        ) : null}
+        {tab === 'fees' || tab === 'attendance' ? (
           <LaterTab tab={tab} />
         ) : null}
       </PeopleIsland>
