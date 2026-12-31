@@ -70,6 +70,8 @@ export default defineConfig({
               PLATFORM_HOSTS: 'admin.localhost',
               COOKIE_SECURE: 'false',
               DATABASE_URL,
+              // Dev/test only: encrypt the fictional merchant used by the J-02 journey.
+              INTEGRATIONS_KEY: process.env.INTEGRATIONS_KEY ?? Buffer.alloc(32, 7).toString('base64'),
               // Slip photos and receipt PDFs: the dev SeaweedFS from compose (dev-only keys).
               STORAGE_S3_ENDPOINT: STORAGE_ORIGIN,
               STORAGE_S3_REGION: 'us-east-1',

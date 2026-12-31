@@ -248,8 +248,11 @@ describe('MSG-01/02/04, FEE-02/12: SMS wallet, system SMS and reminders against 
       const k = key('stale');
       await withTenant(db, tn.id, async (tx) => {
         await wallet.charge(tx, tn.id, { messageId: k, template: 'slip_approved', segments: 1 });
+        // The DB owns this timestamp; align this fixture with the manual application clock.
+        await tx.execute(sql`update sms_messages set created_at = ${t.clock.now()} where message_id = ${k}`);
       });
       expect(await balance(tn)).toBe(before - SMS_SEGMENT_PRICE_CENTS);
+      expect(await wallet.refundStalePending(tn.id)).toBe(0);
       t.clock.advance(31 * 60_000);
       expect(await wallet.refundStalePending(tn.id)).toBe(1);
       expect(await balance(tn)).toBe(before);
@@ -262,6 +265,7 @@ describe('MSG-01/02/04, FEE-02/12: SMS wallet, system SMS and reminders against 
       const k = key('raced');
       await withTenant(db, tn.id, async (tx) => {
         await wallet.charge(tx, tn.id, { messageId: k, template: 'slip_approved', segments: 1 });
+        await tx.execute(sql`update sms_messages set created_at = ${t.clock.now()} where message_id = ${k}`);
       });
       // The enqueue succeeded but markQueued never ran.
       await t.jobs.add('sms', { tenantId: tn.id, messageId: k, gateway: 'remix-wallet', senderId: 'ReMix', to: students[0]!.phone, text: 'Test', billed: true });

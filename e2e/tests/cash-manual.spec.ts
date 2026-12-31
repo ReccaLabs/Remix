@@ -18,6 +18,7 @@ async function viewportChecks(page: Page, screenshot: (name: string) => string) 
 
 /** J-04 (docs/plan/04-quality.md): cash counter → change → receipt (print view + PDF) → receipt SMS queued. */
 test('J-04 FEE-07/FEE-10/MSG-04: cashier collects two months → change → receipt → receipt SMS → student sees payment', async ({ page, browser }, info) => {
+  test.slow(); // Multiple sign-ins, receipt PDF/SMS and three screens at four viewport sizes.
   const fixture = await prepareCashFixture(info.project.name);
   const studentContext = await browser.newContext({ ...info.project.use, extraHTTPHeaders: { 'x-forwarded-for': `10.27.0.${info.project.name === 'chromium' ? 1 : 2}` } });
   const ownerContext = await browser.newContext({ ...info.project.use, extraHTTPHeaders: { 'x-forwarded-for': `10.28.0.${info.project.name === 'chromium' ? 1 : 2}` } });

@@ -196,6 +196,7 @@ describe('admin staff (STF-01/02/03) against Postgres', () => {
       expect(row?.tokenHash).toBe(sha256(event?.token ?? ''));
       expect(JSON.stringify(row)).not.toContain(event?.token);
       expect(row?.invitedBy).toBe(staff.owner.user.id);
+      expect(row?.createdAt).toEqual(t.clock.now());
 
       // The raw token is in no response body, header or audit row.
       expect(JSON.stringify(res.body) + JSON.stringify(res.headers)).not.toContain(event?.token);

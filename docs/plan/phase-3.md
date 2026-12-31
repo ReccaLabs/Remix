@@ -27,7 +27,7 @@ Codex (`gpt-6.1-sol`) wrote tracks 3-A…3-C2. From 3-D on (9 Oct 2026) Claude a
 
 - [ ] J-02, J-03, J-04, J-05, J-09 green (PayHere **sandbox**, mock/Text.lk test SMS)
 - [ ] Ledger property tests: random payments/reversals never produce a paid line without allocations ≥ amount
-- [ ] Monthly invoice job idempotent (run twice → no duplicates); 50 tenants < 5 min
+- [x] Monthly invoice-generation service idempotent; 50 tenants × 2,000 students < 5 min locally: 67.5 s first pass, 11.9 s full rerun, zero new lines ([28 Oct evidence](reports/p3-invoice-scale-2026-10-28.md)); BullMQ scheduling overhead not included
 - [ ] Cashier: ≥ 3 slips/minute keyboard-only; cash counter < 30 s per student
 - [ ] Two-reviewer security review of PayHere notify + slip flows
 
@@ -42,7 +42,20 @@ Paused 5 Oct 2026 (Claude/Codex weekly limits), resumed 9 Oct with Claude agents
 | 3-B Settings + receipts | merged #52 |
 | 3-C Cash + manual | merged #53 |
 | 3-C2 Student numbers + cards | merged #54 |
-| 3-D Slips | in progress |
-| 3-F SMS | in progress |
-| 3-E PayHere · 3-G Fees UI + journeys | waiting |
+| 3-D Slips | merged #60 |
+| 3-F SMS | merged #58 (+ #61 fixes) |
+| 3-E PayHere | merged #62 |
+| 3-G Fees UI + journeys | UI merged #63; missing J-02 / J-03 SMS coverage completed and verified locally 19 Oct ([report](reports/p3-g-payment-journeys-closeout.md)); follow-up changes uncommitted |
 | 3-S Security review | waiting |
+
+**19 Oct closeout:** J-02 now has desktop/mobile browser coverage using an intercepted external
+gateway and test-signed notifications to the real API; J-03 verifies actual mock SMS delivery,
+message rows and replay behavior. This is not a real PayHere sandbox transaction. The live
+sandbox callback, 50-tenant performance/keyboard throughput evidence and required independent
+security reviews remain open; Phase 3 is not closed.
+
+**28 Oct resume:** invoice scale assertions strengthened to check all tenants, exact totals and
+projections, and a complete idempotent rerun. Docker recovered after the owner manually started it.
+The 50-tenant × 2,000-student benchmark passed: 67.5 s initial generation and 11.9 s replay
+with no new lines ([report](reports/p3-invoice-scale-2026-10-28.md)). Real PayHere sandbox,
+cashier throughput and independent security review gates remain open.

@@ -46,6 +46,13 @@ async function choose() {
   return user;
 }
 describe('keyboard cash counter (FEE-07)', () => {
+  it('focuses rendered months without waiting for an animation frame', async () => {
+    setup();
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation(() => 0);
+    wrap(<CashCounter />);
+    await choose();
+    expect(screen.getByLabelText(/Physics.*September/)).toHaveFocus();
+  });
   it('takes two months using only keys, opens print, resets, and is axe clean', async () => {
     const { requests, print } = setup();
     const { container } = wrap(<CashCounter />);

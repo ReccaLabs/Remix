@@ -2,7 +2,9 @@
 
 End-to-end smoke tests against the **real stack**: Chromium → the built web app (`next start`) →
 the built API (`node apps/api/dist/main.js`) → Postgres 18 with row-level security and the dev
-seed. Nothing is mocked. Plan: [docs/plan/04-quality.md §4.3](../docs/plan/04-quality.md).
+seed. The application, ledger and storage are real; SMS uses the development logging gateway.
+J-02 intercepts only the external PayHere checkout boundary and submits test-signed notifications
+to the real webhook (no provider transaction or card charge). Plan: [docs/plan/04-quality.md §4.3](../docs/plan/04-quality.md).
 
 ## Run it
 
@@ -65,8 +67,9 @@ Every journey runs in two projects: desktop Chrome and a 390 px wide Pixel-class
 
 | Spec | Journey |
 | --- | --- |
+| `payhere` (J-02) | student selects two months, browser POSTs the signed form to the intercepted sandbox boundary, return page stays pending until verified notify, bad signature leaves months locked, success unlocks both months and serves a receipt PDF, replay creates no second payment/allocation/receipt |
 | `cash-manual` (J-04) | cashier takes cash for two months, sees the change, opens the receipt print view, the receipt PDF link serves a PDF, the receipt SMS reaches the guardian through the mock gateway and the wallet is debited once; the student sees the payment |
-| `bank-slips` (J-03) | student uploads a slip photo straight to SeaweedFS; the cashier works the queue with the keyboard (S skip, R reject with a reason, A approve); the student sees the reason, resends, and the approved months unlock |
+| `bank-slips` (J-03) | student uploads a slip photo straight to SeaweedFS; the cashier works the queue with the keyboard (S skip, R reject with a reason, A approve); the student sees the reason, resends, and the approved months unlock; rejection/approval SMS reach the correct recipient, have sent message rows, and replay neither sends nor debits again |
 | `invoices-reminders` (J-09) | overdue filter on the Invoices tab, "Send reminder SMS to N unpaid", cost preview, queued count, wallet debited exactly the previewed cost, an identical replay charges nothing; a cashier has no SMS controls |
 | `locked-months` (J-05, Phase 3 part) | unpaid months are listed unpaid and locked by the unlock rule, a student is refused every staff money action, paying one month unlocks only that month, a reversal locks it again. The playback-token and Zoom-join half is a `test.fixme` until Phases 4-5 |
 
@@ -78,6 +81,14 @@ owner's reversal API, so history stays append-only and a retried run starts clea
 reuses one real sign-in per staff account, because the login limiter allows five a minute.
 Do not put `extraHTTPHeaders` on a context that uploads to the bucket: the header would join the
 CORS preflight (use `scopeClientIp`).
+
+J-02 uses fictional merchant credentials and seeded student windows 1880/1910 (desktop/mobile).
+The test API has a dev-only encryption key, or uses `INTEGRATIONS_KEY` from the environment.
+The journey snapshots and restores the tenant's original merchant config and ciphertext without
+decrypting existing secrets. External-stack runs need an API with an integration key configured.
+The provider signature is built independently in the test; the submitted browser form is checked
+against the persisted order and the real status API. This provides deterministic browser coverage, not evidence of a live PayHere sandbox
+transaction; a real sandbox payment with public callbacks remains a separate Phase 3 gate.
 
 ## Rules for new journeys
 

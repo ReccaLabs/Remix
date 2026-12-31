@@ -1,5 +1,10 @@
 # p3-g-fees-journeys report
 
+> Follow-up, 19 Oct: the missing J-02 and J-03 SMS browser coverage below has now been implemented
+> and verified locally; see [the closeout report](p3-g-payment-journeys-closeout.md). The original
+> report below records the state when PR #63 was written. Phase 3 still needs its real sandbox,
+> security and performance gates.
+
 - Status: partial (J-02 not done; J-03 done except the slip SMS assertions). Both depend on PR #62 (PayHere) and PR #61 (slip SMS), which were still OPEN when this was written. Per the brief they were not merged into this branch.
 - Branch / PR: `feat/p3-g-fees-journeys` / https://github.com/ReccaLabs/Remix/pull/63
 - Journeys: J-04 green in CI · J-09 green in CI · J-05 green in CI (Phase 3 part; the playback-token / Zoom-join half is a `test.fixme`, Phases 4-5) · J-03 green in CI for upload, queue, reject with reason, resubmit, approve, unlock (the slip-rejected / slip-approved SMS assertions are a marked TODO until #61 is on `main`) · J-02 not done (needs #62: checkout, notify webhook, return page)

@@ -158,6 +158,7 @@ export class StaffService {
             classScope: scope,
             tokenHash: hashToken(token),
             invitedBy: session.userId,
+            createdAt: now,
             expiresAt,
           })
           .returning();

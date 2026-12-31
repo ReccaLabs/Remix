@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { withTenant, type Db } from '@remix/db';
+import type { Db } from '@remix/db';
 import { createDbTestApp, Factory, ownerDb, type DbTestApp } from './support/db-app';
 import { feesOf, scalar } from './support/fees';
 
@@ -52,21 +52,37 @@ describe('invoice generation scale (FEE-01)', () => {
     // Autovacuum would have analysed tables this size already; do it by hand so plans are realistic.
     await db.execute(sql`analyze tenant_users, students, enrollments, classes, tenants`);
     const started = performance.now();
+    let added = 0;
     // The worker runs the `fees` queue with concurrency 4 (JOBS.fees), one job per tenant.
     for (let i = 0; i < tenants.length; i += 4) {
-      await Promise.all(tenants.slice(i, i + 4).map((tenant) => feesOf(t).generateInvoices(tenant.id, '2026-10')));
+      const batch = await Promise.all(tenants.slice(i, i + 4).map((tenant) => feesOf(t).generateInvoices(tenant.id, '2026-10')));
+      added += batch.reduce((sum, count) => sum + count, 0);
     }
     const elapsed = performance.now() - started;
     // eslint-disable-next-line no-console -- the measured figure is the point of this test
     console.info(`fees perf: ${TENANTS} tenants x ${STUDENTS} students (${STUDENTS * 3} lines each) in ${(elapsed / 1000).toFixed(1)} s`);
     expect(elapsed).toBeLessThan(BUDGET_MS);
+    expect(added).toBe(TENANTS * STUDENTS * 3);
+    const assertInvoices = async (tenantId: string) => {
+      expect(await scalar<number>(db, tenantId, sql`select count(*)::int as v from invoices`)).toBe(STUDENTS);
+      expect(await scalar<number>(db, tenantId, sql`select count(*)::int as v from invoice_lines`)).toBe(STUDENTS * 3);
+      // One free class is paid, but the two paid classes remain open: nobody gets a fully paid invoice.
+      expect(await scalar<number>(db, tenantId, sql`select count(*)::int as v from invoices where status <> 'partially_paid' or paid_cents <> 0`)).toBe(0);
+      expect(await scalar<number>(db, tenantId, sql`select coalesce(sum(amount_cents), 0)::float8 as v from invoice_lines`)).toBe(STUDENTS * 400_000);
+      expect(await scalar<number>(db, tenantId, sql`select count(*)::int as v from payments`)).toBe(0);
+    };
     for (const tenant of tenants) {
-      expect(await scalar<number>(db, tenant.id, sql`select count(*)::int as v from invoices`)).toBe(STUDENTS);
-      expect(await scalar<number>(db, tenant.id, sql`select count(*)::int as v from invoice_lines`)).toBe(STUDENTS * 3);
+      await assertInvoices(tenant.id);
     }
     const rerun = performance.now();
-    expect(await feesOf(t).generateInvoices(tenants[0]!.id, '2026-10')).toBe(0);
-    expect(performance.now() - rerun).toBeLessThan(30_000);
-    expect(await withTenant(db, tenants[0]!.id, async (tx) => (await tx.execute(sql`select 1 from invoices where status <> 'overdue' limit 1`)).rows.length)).toBeGreaterThanOrEqual(0);
+    for (let i = 0; i < tenants.length; i += 4) {
+      const batch = await Promise.all(tenants.slice(i, i + 4).map((tenant) => feesOf(t).generateInvoices(tenant.id, '2026-10')));
+      expect(batch.every((count) => count === 0)).toBe(true);
+    }
+    const rerunElapsed = performance.now() - rerun;
+    // eslint-disable-next-line no-console -- record idempotent rerun time separately from initial billing
+    console.info(`fees perf rerun: ${TENANTS} tenants in ${(rerunElapsed / 1000).toFixed(1)} s; no new lines`);
+    expect(rerunElapsed).toBeLessThan(BUDGET_MS);
+    for (const tenant of tenants) await assertInvoices(tenant.id);
   }, 20 * 60_000);
 });

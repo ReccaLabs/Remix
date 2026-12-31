@@ -3,7 +3,8 @@ import { KAMAL, PASSWORD } from '../support/accounts';
 import { loginStaffCached, loginStudentOnAnyDevice, scopeClientIp } from '../support/auth';
 import { expectNoSeriousA11yViolations } from '../support/axe';
 import { tenantUrl } from '../support/env';
-import { colomboMonth, creditWallet, monthUnlocked, pageApi, prepareStudents, reversePaymentsFor, type JourneyStudent } from '../support/money';
+import { colomboMonth, creditWallet, monthUnlocked, pageApi, prepareStudents, reversePaymentsFor, smsMessage, smsRecipient, walletBalance, type JourneyStudent } from '../support/money';
+import { countSms, deliveredSms, smsOffset } from '../support/mock-sms';
 import { hydrated } from '../support/hydration';
 import { slipFile } from '../support/slip-image';
 
@@ -86,6 +87,7 @@ async function clearWaitingSlips(owner: Page, student: JourneyStudent) {
  * real media worker. Keyboard only on the cashier side.
  */
 test('J-03 FEE-05/FEE-06: slip upload → queue → reject with reason → resubmit → approve unlocks the months', async ({ browser, page }, info) => {
+  test.slow(); // Two uploads, cashier decisions, SMS delivery and three responsive walkthroughs.
   const mobile = info.project.name === 'mobile-chrome';
   const months = [colomboMonth(0), colomboMonth(1)];
   const [student] = await prepareStudents({ from: mobile ? 1850 : 1820, count: 1, months });
@@ -109,6 +111,7 @@ test('J-03 FEE-05/FEE-06: slip upload → queue → reject with reason → resub
 
     await loginStudentOnAnyDevice(studentPage, 'kamalphysics', student.phone.replace('+94', '0'), PASSWORD);
     await loginStaffCached(cashier, 'kamalphysics', CASHIER_PHONE, PASSWORD, CASHIER_PHONE);
+    const recipient = await smsRecipient(student.studentId);
 
     // 1. Student uploads a slip for both months.
     const first = await sendSlip(studentPage, `J03-A-${stamp}`);
@@ -131,8 +134,17 @@ test('J-03 FEE-05/FEE-06: slip upload → queue → reject with reason → resub
     await expect(dialog).toBeVisible();
     await dialog.getByLabel('Amount does not match').check();
     await dialog.getByLabel('Note (optional)').fill('Please check the total');
+    const rejectionSmsFrom = smsOffset();
     await dialog.getByRole('button', { name: 'Reject slip' }).click();
     await expect(cashier.getByText('Rejected. The student can send a new slip.')).toBeVisible();
+    const rejectedText = /(Your bank slip was not accepted \(Amount does not match: Please check the total\)\. Please upload it again\.)/;
+    await deliveredSms(recipient, rejectionSmsFrom, rejectedText);
+    await expect.poll(async () => (await smsMessage(`slip-rejected-${first}`))?.status).toBe('sent');
+    expect(await smsMessage(`slip-rejected-${first}`)).toMatchObject({ template: 'slip_rejected', status: 'sent' });
+    const afterReject = await walletBalance();
+    expect((await pageApi(cashier, 'POST', `/api/v1/admin/slips/${first}/reject`, { reason: 'Amount does not match: Please check the total' })).status).toBe(200);
+    expect(await walletBalance()).toBe(afterReject);
+    expect(countSms(rejectionSmsFrom, { phone: recipient, pattern: rejectedText })).toBe(1);
 
     // 3. The student sees the reason, and the months are still locked.
     await studentPage.reload();
@@ -149,8 +161,17 @@ test('J-03 FEE-05/FEE-06: slip upload → queue → reject with reason → resub
     await cashier.goto(tenantUrl('kamalphysics', '/admin/fees?tab=slips'));
     await skipToStudent(cashier, student.name);
     await expect(cashier.getByText(`J03-B-${stamp}`, { exact: true })).toBeVisible();
+    const approvalSmsFrom = smsOffset();
     await cashier.keyboard.press('a');
     await expect(cashier.getByText('Approved. Receipt created.')).toBeVisible();
+    const approvedText = /(Your bank slip for .+ was approved\. Receipt .+\.)/;
+    await deliveredSms(recipient, approvalSmsFrom, approvedText);
+    await expect.poll(async () => (await smsMessage(`slip-approved-${second}`))?.status).toBe('sent');
+    expect(await smsMessage(`slip-approved-${second}`)).toMatchObject({ template: 'slip_approved', status: 'sent' });
+    const afterApprove = await walletBalance();
+    expect((await pageApi(cashier, 'POST', `/api/v1/admin/slips/${second}/approve`, {})).status).toBe(200);
+    expect(await walletBalance()).toBe(afterApprove);
+    expect(countSms(approvalSmsFrom, { phone: recipient, pattern: approvedText })).toBe(1);
 
     // 5. Both months are unlocked, and the payment has a receipt.
     expect(await monthUnlocked(student.studentId, student.classId, month0)).toBe(true);
@@ -164,9 +185,6 @@ test('J-03 FEE-05/FEE-06: slip upload → queue → reject with reason → resub
     await expect(history.getByRole('button', { name: 'Download receipt' }).filter({ visible: true }).first()).toBeVisible();
     await responsive(studentPage, (n) => info.outputPath(n), 'student-paid');
 
-    // TODO(3-G, after PR #61 "slip SMS" is on main): assert the slip-rejected and slip-approved SMS
-    // reach the guardian through the mock gateway (smsRecipient + deliveredSms) and that
-    // `slip-rejected-<id>` / `slip-approved-<id>` rows exist in sms_messages.
   } finally {
     // Leave the months open for the next run: undo the approved payment (append-only history stays).
     await reversePaymentsFor(page, student.studentId, student.lineIds, 'J-03 journey cleanup').catch(() => 0);

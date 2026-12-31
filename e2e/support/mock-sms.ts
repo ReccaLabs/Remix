@@ -10,11 +10,18 @@ export function smsOffset(): number {
 }
 
 /** How many mock SMS were delivered after the offset (the log also holds one line per API request). */
-export function countSms(after: number): number {
+export function countSms(after: number, filter?: { phone: string; pattern: RegExp }): number {
   const file = resolve(repoRoot, 'e2e/mock-sms.log');
   if (!existsSync(file)) return 0;
   const text = readFileSync(file).subarray(after).toString('utf8');
-  return text.split(/\r?\n/).filter((line) => line.includes('[mock sms]')).length;
+  return text.split(/\r?\n/).filter((line) => {
+    if (!line.includes('[mock sms]')) return false;
+    if (!filter) return true;
+    if (!line.includes(`to=${filter.phone}`)) return false;
+    let message = line;
+    try { message = (JSON.parse(line) as { msg?: string }).msg ?? line; } catch { /* plain log */ }
+    return new RegExp(filter.pattern.source, filter.pattern.flags).test(message);
+  }).length;
 }
 
 export async function deliveredSms(phone: string, after: number, pattern: RegExp): Promise<string> {

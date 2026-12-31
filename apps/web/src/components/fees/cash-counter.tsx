@@ -11,7 +11,7 @@ import {
 import { formatLKR, type Cents } from '@remix/types/money';
 import { Banknote, Printer, RotateCcw } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { useRef, useState, type FormEvent } from 'react';
+import { useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { createBrowserApi } from '@/lib/browser-api';
 import { cashCents } from '@/lib/fees-money';
 import { FeeError, feeFailure, type FeeFailure } from './fee-error';
@@ -37,6 +37,9 @@ export function CashCounter() {
   const inFlight = useRef(false);
   const retry = useRef<{ signature: string; body: CashPaymentRequest } | null>(null);
   const months = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (student) months.current?.querySelector('input')?.focus();
+  }, [student]);
   const total: Cents =
     student?.openLines
       .filter((l) => selected.includes(l.id))
@@ -69,9 +72,6 @@ export function CashCounter() {
       const fees = await createBrowserApi().api.call('studentFees', { params: { id: chosen.id } });
       if (current !== version.current) return;
       setStudent(fees);
-      requestAnimationFrame(() => {
-        months.current?.querySelector('input')?.focus();
-      });
     } catch (err) {
       if (current === version.current) setFailure(feeFailure(err));
     } finally {
