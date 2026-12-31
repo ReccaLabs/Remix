@@ -108,8 +108,27 @@ export const LEDGER_UPDATE_COLUMNS: Readonly<Record<string, readonly string[]>> 
     'status_code',
   ],
   payhere_checkout_lines: [],
-  lessons: ['month', 'title', 'notes', 'access', 'status', 'release_at', 'duration_sec', 'deleted_at'],
+  lessons: [
+    'month',
+    'title',
+    'notes',
+    'access',
+    'status',
+    'release_at',
+    'duration_sec',
+    'deleted_at',
+  ],
   lesson_videos: ['size_bytes', 'removed_at'],
+  lesson_tutes: [
+    'status',
+    'failure',
+    'clean_key',
+    'submitted_at',
+    'deleted_at',
+    'original_removed_at',
+    'removed_at',
+  ],
+  tute_copies: ['requested_at', 'ready_at'],
 };
 
 /** RLS on, ≥1 policy, tenant_id, tenant-scoped key, owner, updated_at trigger, factory entry. */
@@ -494,7 +513,9 @@ export async function grantViolations(
     const allowed = LEDGER_UPDATE_COLUMNS[c.table];
     if (!allowed) continue;
     if (c.forced === c.table in ALLOW.notForced)
-      problems.push(`${c.table}: ledger RLS is ${c.forced ? 'forced but listed as not forced' : 'not forced'}`);
+      problems.push(
+        `${c.table}: ledger RLS is ${c.forced ? 'forced but listed as not forced' : 'not forced'}`,
+      );
     if (c.granted !== allowed.includes(c.column))
       problems.push(`${c.table}.${c.column}: unexpected UPDATE grant=${c.granted}`);
   }

@@ -57,6 +57,66 @@ const isoDateTime = anyDateTime.refine(sensible, 'Choose a date between 2000 and
 const title = z.string().trim().min(1).max(120);
 const notes = z.string().trim().max(4000);
 
+// ----- Tutes: a PDF on a lesson (LES-04/10) ---------------------------------------------------
+
+export const TUTE_CONTENT_TYPE = 'application/pdf';
+export const TUTE_MAX_BYTES = 50 * 1024 * 1024;
+
+/** `uploading` until the browser says it is done, then checked by the worker. */
+export const TUTE_STATUSES = ['uploading', 'processing', 'ready', 'failed'] as const;
+export type TuteStatus = (typeof TUTE_STATUSES)[number];
+
+/**
+ * Why a file was refused: not a PDF or damaged, locked with a password (it could not be
+ * watermarked), too heavy to process, or never uploaded.
+ */
+export const TUTE_FAILURES = ['unreadable', 'password', 'too_complex', 'not_uploaded'] as const;
+export type TuteFailure = (typeof TUTE_FAILURES)[number];
+
+/** The file as the teacher names it: shown to students, never used as a storage key. */
+export const tuteFileSchema = z.strictObject({
+  name: z
+    .string()
+    .trim()
+    .min(1)
+    .max(120)
+    // eslint-disable-next-line no-control-regex -- control characters are what this refuses
+    .regex(/^[^\u0000-\u001f\u007f/\\]+$/, 'Use a plain file name')
+    .regex(/\.pdf$/i, 'Choose a PDF file'),
+  sizeBytes: z.number().int().min(1).max(TUTE_MAX_BYTES, 'The PDF must be 50 MB or smaller'),
+});
+export type TuteFile = z.input<typeof tuteFileSchema>;
+
+export const lessonTuteSchema = z.object({
+  name: z.string(),
+  sizeBytes: z.number().int().positive(),
+  status: z.enum(TUTE_STATUSES),
+  /** Set only when `status` is `failed`. */
+  failure: z.enum(TUTE_FAILURES).nullable(),
+});
+export type LessonTute = z.infer<typeof lessonTuteSchema>;
+
+/** What a student sees of a ready tute. */
+const myTuteSchema = z.object({ name: z.string(), sizeBytes: z.number().int().positive() });
+
+/** Presigned PUT (≤ 10 min). Send the file with exactly these headers, then call submit. */
+export const tuteUploadSchema = z.object({
+  url: z.url(),
+  headers: z.record(z.string(), z.string()),
+  expiresAt: isoDateTime,
+});
+export type TuteUpload = z.infer<typeof tuteUploadSchema>;
+
+/**
+ * LES-10 — the student's own copy, watermarked with their name and number. It is made on request:
+ * `preparing` means ask again after `retryAfterSec`. Never cache or log the URL.
+ */
+export const myTuteDownloadSchema = z.discriminatedUnion('state', [
+  z.object({ state: z.literal('preparing'), retryAfterSec: z.number().int().positive() }),
+  z.object({ state: z.literal('ready'), url: z.url(), expiresAt: isoDateTime }),
+]);
+export type MyTuteDownload = z.infer<typeof myTuteDownloadSchema>;
+
 // ----- Admin (LES-01/03/05) ------------------------------------------------------------------
 
 export const listLessonsQuerySchema = z.strictObject({
@@ -79,6 +139,7 @@ export const lessonSchema = z.object({
   releaseAt: isoDateTime,
   durationSec: z.number().int().nonnegative().nullable(),
   youtubeId: z.string().nullable(),
+  tute: lessonTuteSchema.nullable(),
   createdAt: isoDateTime,
 });
 export type Lesson = z.infer<typeof lessonSchema>;
@@ -118,6 +179,13 @@ export const createVideoLessonSchema = z.strictObject({
   releaseAt: isoDateTime.optional(),
 });
 export type CreateVideoLessonRequest = z.input<typeof createVideoLessonSchema>;
+
+/** LES-04 — a lesson that is a PDF ("Tute 07 · Waves"). A tute on another lesson needs no lesson of its own. */
+export const createPdfLessonSchema = createVideoLessonSchema.extend({ file: tuteFileSchema });
+export type CreatePdfLessonRequest = z.input<typeof createPdfLessonSchema>;
+
+export const startTuteResponseSchema = z.object({ lesson: lessonSchema, upload: tuteUploadSchema });
+export type StartTuteResponse = z.infer<typeof startTuteResponseSchema>;
 
 /**
  * Where the browser sends the file (resumable TUS) and the headers to send with every request. The
@@ -172,6 +240,8 @@ export const myLessonSummarySchema = z.object({
   durationSec: z.number().int().nonnegative().nullable(),
   releaseAt: isoDateTime,
   locked: z.boolean(),
+  /** Null while locked, like everything else that could be opened. */
+  tute: myTuteSchema.nullable(),
 });
 export type MyLessonSummary = z.infer<typeof myLessonSummarySchema>;
 
@@ -209,6 +279,7 @@ export const myLessonSchema = z.object({
   access: z.enum(LESSON_ACCESS),
   durationSec: z.number().int().nonnegative().nullable(),
   youtubeId: z.string().nullable(),
+  tute: myTuteSchema.nullable(),
   /** In this class this month. False → show "Join this class" next to a free preview (LES-07). */
   enrolled: z.boolean(),
 });

@@ -197,6 +197,20 @@
       "when": 1798713782094,
       "tag": "0027_lesson_videos",
       "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1798714873257,
+      "tag": "0028_lesson_tutes",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1798714873596,
+      "tag": "0029_lesson_tutes_rls",
+      "breakpoints": true
     }
   ]
 }

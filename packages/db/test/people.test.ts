@@ -63,6 +63,7 @@ describe('PAR-01 guardians', () => {
     // deleting their parents; the ledger factory/isolation suite covers those references.
     const other = await createWorld(db.owner, 'cascade', false);
     await db.owner.execute(sql`delete from enrollments where student_id = ${other.studentUserId}`);
+    await withTenant(db.owner, other.tenantId, (tx) => tx.execute(sql`delete from tute_copies`));
     await db.owner.execute(sql`delete from students where user_id = ${other.studentUserId}`);
     const left = await withTenant(db.app, other.tenantId, (tx) =>
       rows(tx, sql`select 1 from guardians`),

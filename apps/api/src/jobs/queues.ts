@@ -4,7 +4,7 @@ import { z } from 'zod';
  * Queue names, a closed list (ADR 0012). One queue per kind of work so a slow import cannot
  * starve SMS. Add `invoices` / `reminders` here when those phases land.
  */
-export const QUEUES = ['sms', 'imports', 'fees', 'receipts', 'media', 'videos'] as const;
+export const QUEUES = ['sms', 'imports', 'fees', 'receipts', 'media', 'videos', 'tutes'] as const;
 export type QueueName = (typeof QUEUES)[number];
 
 /** Valkey key prefix of every BullMQ key; keeps jobs apart from limiter/cache keys. */
@@ -24,7 +24,11 @@ const idPart = z
 
 /** Every payload carries the tenant: the worker runs tenant work only through `withTenant()`. */
 const tenantId = z.uuid();
-export const receiptsPayload = z.strictObject({ tenantId, paymentId: z.uuid(), receiptId: z.uuid() });
+export const receiptsPayload = z.strictObject({
+  tenantId,
+  paymentId: z.uuid(),
+  receiptId: z.uuid(),
+});
 
 /**
  * Payload schemas. `z.strictObject`, validated when a job is added and again in the worker.
@@ -57,7 +61,7 @@ export const importsPayload = z.strictObject({
 /** Scheduler ticks touch no tenant rows; only the narrow tenant-id discovery function. */
 export const FEES_SYSTEM_TENANT = '00000000-0000-0000-0000-000000000000';
 const feeMonth = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
-const feeTenant = tenantId.refine(id => id !== FEES_SYSTEM_TENANT);
+const feeTenant = tenantId.refine((id) => id !== FEES_SYSTEM_TENANT);
 export const feesPayload = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('monthly_tick'), tenantId: z.literal(FEES_SYSTEM_TENANT) }),
   z.strictObject({ kind: z.literal('nightly_tick'), tenantId: z.literal(FEES_SYSTEM_TENANT) }),
@@ -99,21 +103,22 @@ export function mediaBusinessKey(p: z.output<typeof mediaPayload>): string {
  * webhook body, so a delivery that is repeated adds nothing), `remove` deletes the provider video
  * of a deleted lesson, and `sweep` catches whatever those two missed (the tick fans out per tenant).
  */
-const videoTenant = tenantId.refine((id) => id !== FEES_SYSTEM_TENANT);
+const lessonTenant = tenantId.refine((id) => id !== FEES_SYSTEM_TENANT);
+/** The ten minutes a sweep belongs to, UTC. */
+const sweepSlot = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d0$/);
 export const videosPayload = z.discriminatedUnion('kind', [
   z.strictObject({
     kind: z.literal('sync'),
-    tenantId: videoTenant,
+    tenantId: lessonTenant,
     lessonId: z.uuid(),
     event: z.string().regex(/^[0-9a-f]{64}$/),
   }),
-  z.strictObject({ kind: z.literal('remove'), tenantId: videoTenant, lessonId: z.uuid() }),
+  z.strictObject({ kind: z.literal('remove'), tenantId: lessonTenant, lessonId: z.uuid() }),
   z.strictObject({ kind: z.literal('sweep_tick'), tenantId: z.literal(FEES_SYSTEM_TENANT) }),
   z.strictObject({
     kind: z.literal('sweep'),
-    tenantId: videoTenant,
-    /** The ten minutes this sweep belongs to, UTC. */
-    slot: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d0$/),
+    tenantId: lessonTenant,
+    slot: sweepSlot,
   }),
 ]);
 export function videosBusinessKey(p: z.output<typeof videosPayload>): string {
@@ -121,6 +126,25 @@ export function videosBusinessKey(p: z.output<typeof videosPayload>): string {
   if (p.kind === 'remove') return `videos:remove:${p.tenantId}:${p.lessonId}`;
   if (p.kind === 'sweep') return `videos:sweep:${p.tenantId}:${p.slot}`;
   return 'videos:sweep_tick';
+}
+
+/**
+ * LES-04/10 (ADR 0010 §6): `check` reads an uploaded PDF, `stamp` writes one student's watermarked
+ * copy, `remove` deletes the files of a deleted tute, and `sweep` repairs lost jobs and throws old
+ * files away (the tick fans out per tenant).
+ */
+export const tutesPayload = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('check'), tenantId: lessonTenant, tuteId: z.uuid() }),
+  z.strictObject({ kind: z.literal('stamp'), tenantId: lessonTenant, copyId: z.uuid() }),
+  z.strictObject({ kind: z.literal('remove'), tenantId: lessonTenant, tuteId: z.uuid() }),
+  z.strictObject({ kind: z.literal('sweep_tick'), tenantId: z.literal(FEES_SYSTEM_TENANT) }),
+  z.strictObject({ kind: z.literal('sweep'), tenantId: lessonTenant, slot: sweepSlot }),
+]);
+export function tutesBusinessKey(p: z.output<typeof tutesPayload>): string {
+  if (p.kind === 'stamp') return `tutes:stamp:${p.tenantId}:${p.copyId}`;
+  if (p.kind === 'sweep') return `tutes:sweep:${p.tenantId}:${p.slot}`;
+  if (p.kind === 'sweep_tick') return 'tutes:sweep_tick';
+  return `tutes:${p.kind}:${p.tenantId}:${p.tuteId}`;
 }
 
 export interface JobDefinition<S extends z.ZodType> {
@@ -151,6 +175,15 @@ export const JOBS = {
     removeOnComplete: { age: DAY, count: 10000 },
     removeOnFail: { age: 14 * DAY },
   }),
+  tutes: defineJob({
+    schema: tutesPayload,
+    jobId: (p) => encodeURIComponent(tutesBusinessKey(p)),
+    // Each one may hold a 50 MB PDF in memory; its own queue so a class full of downloads cannot
+    // hold up slips.
+    concurrency: 2,
+    removeOnComplete: { age: DAY, count: 10000 },
+    removeOnFail: { age: 14 * DAY },
+  }),
   media: defineJob({
     schema: mediaPayload,
     jobId: (p) => encodeURIComponent(mediaBusinessKey(p)),
@@ -159,14 +192,20 @@ export const JOBS = {
     removeOnComplete: { age: DAY, count: 10000 },
     removeOnFail: { age: 14 * DAY },
   }),
-  receipts: defineJob({ schema: receiptsPayload,
-    jobId: p => encodeURIComponent(`receipt:${p.tenantId}:${p.paymentId}`), concurrency: 2,
-    removeOnComplete: { age: DAY, count: 10000 }, removeOnFail: { age: 14 * DAY } }),
+  receipts: defineJob({
+    schema: receiptsPayload,
+    jobId: (p) => encodeURIComponent(`receipt:${p.tenantId}:${p.paymentId}`),
+    concurrency: 2,
+    removeOnComplete: { age: DAY, count: 10000 },
+    removeOnFail: { age: 14 * DAY },
+  }),
   fees: defineJob({
     schema: feesPayload,
     // Preserve the exact business key reversibly; BullMQ prohibits literal colons in job ids.
-    jobId: p => encodeURIComponent(feesBusinessKey(p)), concurrency: 4,
-    removeOnComplete: { age: DAY, count: 10000 }, removeOnFail: { age: 14 * DAY },
+    jobId: (p) => encodeURIComponent(feesBusinessKey(p)),
+    concurrency: 4,
+    removeOnComplete: { age: DAY, count: 10000 },
+    removeOnFail: { age: 14 * DAY },
   }),
   sms: defineJob({
     schema: smsPayload,

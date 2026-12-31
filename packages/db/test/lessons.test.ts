@@ -13,7 +13,9 @@ beforeAll(async () => {
 });
 
 const update = (set: SQL) =>
-  withTenant(db.app, a.tenantId, (tx) => tx.execute(sql`update lessons set ${set} where id = ${a.lessonId}::uuid`));
+  withTenant(db.app, a.tenantId, (tx) =>
+    tx.execute(sql`update lessons set ${set} where id = ${a.lessonId}::uuid`),
+  );
 
 interface Row {
   source?: string;
@@ -34,7 +36,12 @@ const insert = (r: Row) =>
 
 describe('lessons', () => {
   it('a YouTube lesson is always free and ready, with an 11-character id', async () => {
-    const youtube: Row = { source: 'youtube', access: 'free', status: 'ready', youtube: 'abcdefghi_2' };
+    const youtube: Row = {
+      source: 'youtube',
+      access: 'free',
+      status: 'ready',
+      youtube: 'abcdefghi_2',
+    };
     await rolledBack(insert(youtube));
     for (const bad of [
       { access: 'paid' },
@@ -69,13 +76,17 @@ describe('lessons', () => {
     ])
       await expectPgError(update(set), '42501');
     await expectPgError(
-      withTenant(db.app, a.tenantId, (tx) => tx.execute(sql`delete from lessons where id = ${a.lessonId}::uuid`)),
+      withTenant(db.app, a.tenantId, (tx) =>
+        tx.execute(sql`delete from lessons where id = ${a.lessonId}::uuid`),
+      ),
       '42501',
     );
     await rolledBack(
       withTenant(db.app, a.tenantId, async (tx) => {
         const set = (s: SQL) =>
-          tx.transaction((sp) => sp.execute(sql`update lessons set ${s} where id = ${a.lessonId}::uuid`));
+          tx.transaction((sp) =>
+            sp.execute(sql`update lessons set ${s} where id = ${a.lessonId}::uuid`),
+          );
         expect((await set(sql`deleted_at = now()`)).rowCount).toBe(1);
         await expectPgError(set(sql`deleted_at = null`), '23514');
         await expectPgError(set(sql`title = 'Back again'`), '23514');
@@ -88,7 +99,11 @@ describe('lessons', () => {
 /** LES-02 (ADR 0010 §3): the provider rows and the one lookup that works without a tenant. */
 describe('lesson_videos', () => {
   const tenants = async (videoId: string) =>
-    (await db.app.execute<{ tenant_id: string }>(sql`select * from public.video_tenants(${videoId}::uuid)`)).rows;
+    (
+      await db.app.execute<{ tenant_id: string }>(
+        sql`select * from public.video_tenants(${videoId}::uuid)`,
+      )
+    ).rows;
 
   it('finds the tenant of one exact video id, without a tenant context', async () => {
     expect(await tenants(a.videoId)).toEqual([{ tenant_id: a.tenantId }]);
@@ -101,8 +116,12 @@ describe('lesson_videos', () => {
   it('forgets a video once the provider removed it', async () => {
     await rolledBack(
       withTenant(db.app, a.tenantId, async (tx) => {
-        await tx.execute(sql`update lesson_videos set removed_at = now() where video_id = ${a.videoId}::uuid`);
-        const { rows } = await tx.execute(sql`select * from public.video_tenants(${a.videoId}::uuid)`);
+        await tx.execute(
+          sql`update lesson_videos set removed_at = now() where video_id = ${a.videoId}::uuid`,
+        );
+        const { rows } = await tx.execute(
+          sql`select * from public.video_tenants(${a.videoId}::uuid)`,
+        );
         expect(rows).toEqual([]);
         throw new Rollback();
       }),
@@ -112,15 +131,76 @@ describe('lesson_videos', () => {
   it('belongs to an existing lesson video and never moves to another', async () => {
     const add = (videoId: string) =>
       withTenant(db.app, a.tenantId, async (tx) => {
-        await tx.execute(sql`insert into lesson_videos (tenant_id, video_id) values (${a.tenantId}::uuid, ${videoId}::uuid)`);
+        await tx.execute(
+          sql`insert into lesson_videos (tenant_id, video_id) values (${a.tenantId}::uuid, ${videoId}::uuid)`,
+        );
         throw new Rollback();
       });
     await rolledBack(add(a.spareVideoId));
     await expectPgError(add(a.videoId), '23505');
     await expectPgError(add(randomUUID()), '23503');
     await expectPgError(
-      withTenant(db.app, a.tenantId, (tx) => tx.execute(sql`update lesson_videos set video_id = video_id`)),
+      withTenant(db.app, a.tenantId, (tx) =>
+        tx.execute(sql`update lesson_videos set video_id = video_id`),
+      ),
       '42501',
     );
+  });
+});
+
+describe('lesson_tutes', () => {
+  const tute = (sets: ReturnType<typeof sql>) =>
+    sql`update lesson_tutes set ${sets} where id = ${a.tuteId}::uuid`;
+  const steps = (...sets: ReturnType<typeof sql>[]) =>
+    withTenant(db.app, a.tenantId, async (tx) => {
+      for (const set of sets) await tx.execute(tute(set));
+      throw new Rollback();
+    });
+  const processing = sql`status = 'processing', submitted_at = now()`;
+  const ready = sql`status = 'ready', clean_key = ${sql.raw("tenant_id::text || '/tutes/2026/10/clean.pdf'")}`;
+  const failed = sql`status = 'failed', failure = 'unreadable'`;
+
+  it('is ready only after a check, and the result cannot be changed', async () => {
+    await rolledBack(steps(processing, ready));
+    await rolledBack(steps(processing, failed));
+    await expectPgError(steps(ready), '23514');
+    await expectPgError(steps(processing, sql`status = 'uploading'`), '23514');
+    await expectPgError(
+      steps(processing, ready, sql`clean_key = tenant_id::text || '/other.pdf'`),
+      '23514',
+    );
+    await expectPgError(steps(processing, failed, ready), '23514');
+  });
+
+  it('a ready tute has a checked file that is not the upload itself, a failed one has a reason', async () => {
+    await expectPgError(steps(processing, sql`status = 'ready'`), '23514');
+    await expectPgError(steps(processing, sql`status = 'ready', clean_key = object_key`), '23514');
+    await expectPgError(
+      steps(processing, sql`status = 'ready', clean_key = 'elsewhere/x.pdf'`),
+      '23514',
+    );
+    await expectPgError(steps(sql`status = 'failed'`), '23514');
+  });
+
+  it('a deleted tute stays deleted, and only then can its files be gone', async () => {
+    await rolledBack(
+      steps(sql`deleted_at = now()`, sql`original_removed_at = now(), removed_at = now()`),
+    );
+    await expectPgError(steps(sql`removed_at = now()`), '23514');
+    await expectPgError(steps(sql`deleted_at = now()`, sql`deleted_at = null`), '23514');
+    await expectPgError(steps(sql`deleted_at = now()`, processing), '23514');
+  });
+
+  it('a lesson has one tute at a time', async () => {
+    const again = sql`insert into lesson_tutes (tenant_id, lesson_id, name, size_bytes, object_key, created_by)
+      values (${a.tenantId}::uuid, ${a.lessonId}::uuid, 'x.pdf', 1, ${`${a.tenantId}/tutes/2026/10/second.pdf`}, ${a.staffUserId}::uuid)`;
+    const insertAgain = (first?: ReturnType<typeof sql>) =>
+      withTenant(db.app, a.tenantId, async (tx) => {
+        if (first) await tx.execute(tute(first));
+        await tx.execute(again);
+        throw new Rollback();
+      });
+    await expectPgError(insertAgain(), '23505');
+    await rolledBack(insertAgain(sql`deleted_at = now()`));
   });
 });

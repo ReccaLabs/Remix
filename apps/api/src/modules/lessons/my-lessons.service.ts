@@ -8,11 +8,13 @@ import { CLOCK, type Clock } from '../../common/time/clock';
 import { classNotFound } from '../classes/class-support';
 import { DB } from '../db/db.module';
 import { monthAccess } from '../fees/access';
-import { lessonNotFound } from './lessons.service';
+import { lessonNotFound, tuteOf } from './lessons.service';
 import { watermarkPhone } from './playback';
 import { notAVideo, VideoLessonsService } from './video-lessons.service';
 
-const { classes, enrollments, lessons, students, tenantUsers } = schema;
+const { classes, enrollments, lessons, lessonTutes, students, tenantUsers } = schema;
+/** What a student sees of a tute; the file itself needs its own request. */
+const readyTute = { name: lessonTutes.name, sizeBytes: lessonTutes.sizeBytes };
 type Enrolment = Pick<typeof enrollments.$inferSelect, 'fromMonth' | 'toMonth'>;
 
 const covers = (rows: readonly Enrolment[], month: string) =>
@@ -49,7 +51,8 @@ export class MyLessonsService {
       const klass = enrolled.length > 0 ? await this.klass(tx, classId) : undefined;
       if (!klass) throw classNotFound();
       const access = await monthAccess(tx, studentId, classId);
-      const mine = (month: string) => covers(enrolled, month) || access.get(month)?.unlocked === true;
+      const mine = (month: string) =>
+        covers(enrolled, month) || access.get(month)?.unlocked === true;
 
       const withLessons = await tx
         .selectDistinct({ month: lessons.month })
@@ -65,8 +68,9 @@ export class MyLessonsService {
       const unlocked = access.get(month)?.unlocked ?? false;
       const items = mine(month)
         ? await tx
-            .select()
+            .select({ lesson: lessons, tute: readyTute })
             .from(lessons)
+            .leftJoin(lessonTutes, and(tuteOf, eq(lessonTutes.status, 'ready')))
             .where(and(eq(lessons.classId, classId), eq(lessons.month, month), published(now)))
             .orderBy(asc(lessons.releaseAt), asc(lessons.id))
         : [];
@@ -78,15 +82,19 @@ export class MyLessonsService {
           unlocked: access.get(m)?.unlocked ?? false,
           openCents: access.get(m)?.openCents ?? null,
         })),
-        items: items.map((l) => ({
-          id: l.id,
-          title: l.title,
-          source: l.source,
-          access: l.access,
-          durationSec: l.durationSec,
-          releaseAt: l.releaseAt.toISOString(),
-          locked: l.access === 'paid' && !unlocked,
-        })),
+        items: items.map(({ lesson: l, tute }) => {
+          const locked = l.access === 'paid' && !unlocked;
+          return {
+            id: l.id,
+            title: l.title,
+            source: l.source,
+            access: l.access,
+            durationSec: l.durationSec,
+            releaseAt: l.releaseAt.toISOString(),
+            locked,
+            tute: locked ? null : tute,
+          };
+        }),
       };
     });
   }
@@ -97,6 +105,16 @@ export class MyLessonsService {
       const { lesson, enrolled } = await this.watchable(tx, studentId, id, now);
       const klass = await this.klass(tx, lesson.classId);
       if (!klass) throw lessonNotFound();
+      const [tute] = await tx
+        .select(readyTute)
+        .from(lessonTutes)
+        .where(
+          and(
+            eq(lessonTutes.lessonId, id),
+            eq(lessonTutes.status, 'ready'),
+            isNull(lessonTutes.deletedAt),
+          ),
+        );
       return {
         ...klass,
         id: lesson.id,
@@ -107,6 +125,7 @@ export class MyLessonsService {
         access: lesson.access,
         durationSec: lesson.durationSec,
         youtubeId: lesson.youtubeId,
+        tute: tute ?? null,
         enrolled: covers(enrolled, monthStart(now)),
       };
     });
@@ -134,7 +153,7 @@ export class MyLessonsService {
   }
 
   /** The one access decision (ADR 0010 §2): the lesson, or the refusal this student should see. */
-  private async watchable(tx: Tx, studentId: string, id: string, now: Date) {
+  async watchable(tx: Tx, studentId: string, id: string, now: Date) {
     const [lesson] = await tx
       .select()
       .from(lessons)

@@ -41,10 +41,14 @@ describe('queue definitions', () => {
 
   it('keys media jobs by upload and clean-up hour, ids only', () => {
     const upload = '0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a60';
-    expect(decodeURIComponent(prepareJob('media', { kind: 'slip', tenantId: TENANT, uploadId: upload }).jobId)).toBe(
-      `media:slip:${TENANT}:${upload}`,
-    );
-    expect(prepareJob('media', { kind: 'cleanup', tenantId: TENANT, hour: '2026-10-09T14' }).jobId).not.toContain(':');
+    expect(
+      decodeURIComponent(
+        prepareJob('media', { kind: 'slip', tenantId: TENANT, uploadId: upload }).jobId,
+      ),
+    ).toBe(`media:slip:${TENANT}:${upload}`);
+    expect(
+      prepareJob('media', { kind: 'cleanup', tenantId: TENANT, hour: '2026-10-09T14' }).jobId,
+    ).not.toContain(':');
     for (const bad of [
       { kind: 'slip', tenantId: TENANT, uploadId: upload, key: 'tenant/slips/a.jpg' },
       { kind: 'slip', tenantId: TENANT },
@@ -73,6 +77,21 @@ describe('queue definitions', () => {
       { kind: 'sweep_tick', tenantId: TENANT },
     ])
       expect(() => prepareJob('videos', bad)).toThrow();
+  });
+
+  it('keys tute jobs by tute, copy and ten-minute slot, and carries ids only', () => {
+    const tuteId = '0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a62';
+    const id = (p: unknown) => prepareJob('tutes', p).jobId;
+    const check = { kind: 'check', tenantId: TENANT, tuteId };
+    expect(id(check)).toBe(id({ ...check }));
+    expect(id(check)).not.toBe(id({ ...check, kind: 'remove' }));
+    for (const bad of [
+      { ...check, watermark: 'Nimali' },
+      { kind: 'stamp', tenantId: TENANT, tuteId },
+      { kind: 'sweep', tenantId: TENANT, slot: '2026-10-09T14:35' },
+      { kind: 'sweep_tick', tenantId: TENANT },
+    ])
+      expect(() => prepareJob('tutes', bad)).toThrow();
   });
 
   it('keeps sms text out of Valkey as soon as the job completes', () => {

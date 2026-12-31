@@ -52,6 +52,17 @@ A `lessons` row belongs to one class and one billing month. It has a source and 
 - `lesson_progress` has one row per student and lesson: position, furthest point, completed time. A view is a distinct student who started the lesson. The position is a convenience the client reports; nothing about money or attendance may depend on it.
 - `usage_daily` stores bytes delivered and stored per tenant per day, filled by a job from Bunny statistics.
 
+### 6. Tutes
+
+- A lesson has at most one tute. It is a PDF of up to 50 MB, attached to any lesson, or the whole lesson when the source is `pdf`. Upload, keys and signed URLs follow [ADR 0009](0009-file-storage.md).
+- **The uploaded file is never handed out.** A worker opens it, refuses files that are not a readable PDF or that have a password, removes scripts, launch actions, form submission and attached files, and stores the result under a new key. The upload is deleted once its signed URL has expired.
+- **PDFs are parsed in a thread of their own**, with limits on time and memory. A hostile file ends that thread, not the worker.
+- **Each student gets their own copy** with name, student number and masked phone on every page, large across the page and small at the bottom. It is made on the first request, so the API answers "preparing" and the client asks again. The access check in §2 runs on every request, before anything else.
+- Names that cannot be written in Latin letters are left out of the mark. The student number always identifies the student.
+- Copies are personal data and can be made again. They are deleted after 24 hours.
+- The mark discourages sharing and shows whose copy it was. Someone with a PDF editor can remove it. We do not present it as protection.
+- Jobs run on their own queue, `tutes`. A sweep every ten minutes repeats lost jobs and deletes old files.
+
 ## Alternatives considered
 
 - **Self-hosted HLS on R2.** No licence cost, but we would run transcoding, key delivery and a player.
@@ -61,6 +72,7 @@ A `lessons` row belongs to one class and one billing month. It has a source and 
 
 ## Consequences
 
+- A tute URL that was already issued works for up to 10 minutes after a reversal, and a downloaded copy stays with the student.
 - Playback fails closed: if Bunny or the database is down, no token is issued.
 - A token already issued stays valid until it expires, so a reversal can take up to 2 h to stop a session in progress.
 - Production needs four secrets (library API key, read-only key, token key, webhook URL registered at Bunny). Development and CI use the mock provider.

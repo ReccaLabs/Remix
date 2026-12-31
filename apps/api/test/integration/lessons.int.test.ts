@@ -216,7 +216,7 @@ describe('lessons LES-01/03/05/07/08, real Postgres RLS', () => {
       const before = await page();
       expect(before).toMatchObject({ month: '2026-10-01', months: [{ month: '2026-10-01', unlocked: false, openCents: FEE }] });
       expect(before.items).toEqual([
-        { id, title: 'Newton', source: 'video', access: 'paid', durationSec: 2820, releaseAt: before.items[0]!.releaseAt, locked: true },
+        { id, title: 'Newton', source: 'video', access: 'paid', durationSec: 2820, releaseAt: before.items[0]!.releaseAt, locked: true, tute: null },
       ]);
 
       const payment = await pay(me.student, '2026-10-01');

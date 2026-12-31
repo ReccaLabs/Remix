@@ -58,6 +58,7 @@ import {
 } from './cards';
 import { idParamsSchema } from './common';
 import {
+  createPdfLessonSchema,
   createVideoLessonResponseSchema,
   createVideoLessonSchema,
   createYoutubeLessonSchema,
@@ -68,6 +69,9 @@ import {
   myClassLessonsResponseSchema,
   myLessonSchema,
   myLessonsQuerySchema,
+  myTuteDownloadSchema,
+  startTuteResponseSchema,
+  tuteFileSchema,
   updateLessonSchema,
   videoUploadSchema,
 } from './lessons';
@@ -451,6 +455,40 @@ export const API = {
     params: idParamsSchema,
     response: lessonSchema,
   },
+  /** LES-04 — a PDF lesson. Upload the file to the returned URL, then call `submitTute`. */
+  createPdfLesson: {
+    method: 'POST',
+    path: '/api/v1/admin/lessons/pdf',
+    request: createPdfLessonSchema,
+    response: startTuteResponseSchema,
+  },
+  /**
+   * LES-04 — attach a tute to any lesson, or try again after a failed one. 409 while the lesson
+   * has a working tute: remove that first.
+   */
+  startTute: {
+    method: 'POST',
+    path: '/api/v1/admin/lessons/:id/tute',
+    params: idParamsSchema,
+    request: tuteFileSchema,
+    response: startTuteResponseSchema,
+  },
+  /** The browser finished the upload. The worker then checks the file. */
+  submitTute: {
+    method: 'POST',
+    path: '/api/v1/admin/lessons/:id/tute/submit',
+    params: idParamsSchema,
+    response: lessonSchema,
+  },
+  /** 409 for a PDF lesson: without its file there is no lesson, so delete the lesson. */
+  removeTute: { method: 'DELETE', path: '/api/v1/admin/lessons/:id/tute', params: idParamsSchema },
+  /** Staff copy without a watermark (URL ≤ 10 min). Teachers: own classes only. */
+  tuteFile: {
+    method: 'POST',
+    path: '/api/v1/admin/lessons/:id/tute/download',
+    params: idParamsSchema,
+    response: signedUrlSchema,
+  },
   /** Staff preview. Teachers: own classes only. Works before the release time. */
   previewLesson: {
     method: 'POST',
@@ -490,6 +528,16 @@ export const API = {
     path: '/api/v1/me/lessons/:id/playback',
     params: idParamsSchema,
     response: lessonPlaybackSchema,
+  },
+  /**
+   * LES-04/10 — the access check of `myLesson`, then the student's own watermarked copy. 404 when
+   * the lesson has no ready tute.
+   */
+  myTute: {
+    method: 'POST',
+    path: '/api/v1/me/lessons/:id/tute',
+    params: idParamsSchema,
+    response: myTuteDownloadSchema,
   },
 
   /** STF-01/03 */

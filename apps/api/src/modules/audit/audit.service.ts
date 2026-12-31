@@ -70,6 +70,8 @@ export type AuditAction =
   | 'lesson.create'
   | 'lesson.update'
   | 'lesson.delete'
+  | 'lesson.tute_add'
+  | 'lesson.tute_remove'
   | 'settings.theme_update'
   | 'settings.general_update';
 

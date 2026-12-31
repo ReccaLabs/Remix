@@ -8,7 +8,12 @@ import { defineConfig } from 'tsdown';
  * Output: `dist/main.js` (HTTP API) and `dist/worker.js` (queue worker), run with plain `node`.
  */
 export default defineConfig({
-  entry: { main: 'src/main.ts', worker: 'src/worker.ts' },
+  entry: {
+    main: 'src/main.ts',
+    worker: 'src/worker.ts',
+    // A thread of its own, started by file name (tute-pdf.ts).
+    'tute-pdf.thread': 'src/modules/lessons/tute-pdf.thread.ts',
+  },
   format: 'esm',
   platform: 'node',
   target: 'node24',

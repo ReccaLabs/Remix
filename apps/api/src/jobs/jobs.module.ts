@@ -9,6 +9,7 @@ import { JobWorkers } from './job-workers';
 import { ProcessorRegistry } from './processor-registry';
 import { ImportRunner } from '../modules/imports/import-runner';
 import { ReceiptJobRunner } from '../modules/fees/receipt-jobs';
+import { TuteJobRunner } from '../modules/lessons/tute-jobs';
 import { VideoJobRunner } from '../modules/lessons/video-jobs';
 import { MediaJobRunner } from '../modules/slips/media-jobs';
 import { createSmsProcessor, SMS_BILLING, type SmsBilling } from './sms/sms.processor';
@@ -44,6 +45,7 @@ export class JobsModule {
                   billing?: SmsBilling,
                   media?: MediaJobRunner,
                   videos?: VideoJobRunner,
+                  tutes?: TuteJobRunner,
                 ) =>
                   new InlineJobProducer(
                     {
@@ -58,6 +60,7 @@ export class JobsModule {
                       ...(receipts ? { receipts: (payload) => receipts.run(payload) } : {}),
                       ...(media ? { media: (payload) => media.run(payload) } : {}),
                       ...(videos ? { videos: (payload) => videos.run(payload) } : {}),
+                      ...(tutes ? { tutes: (payload) => tutes.run(payload) } : {}),
                     },
                     { autoRun: true },
                   ),
@@ -67,6 +70,7 @@ export class JobsModule {
                   { token: SMS_BILLING, optional: true },
                   { token: MediaJobRunner, optional: true },
                   { token: VideoJobRunner, optional: true },
+                  { token: TuteJobRunner, optional: true },
                 ],
               }
             : { provide: JOB_PRODUCER, useClass: UnavailableJobProducer },

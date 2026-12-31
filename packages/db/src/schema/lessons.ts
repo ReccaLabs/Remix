@@ -16,7 +16,7 @@ import {
 import { classes } from './classes';
 import { id, instant, tenantId, timestamps } from './columns';
 import { tenants } from './tenants';
-import { tenantUsers } from './users';
+import { students, tenantUsers } from './users';
 
 export const lessonSource = pgEnum('lesson_source', ['video', 'youtube', 'pdf']);
 export const lessonAccess = pgEnum('lesson_access', ['paid', 'free']);
@@ -53,7 +53,9 @@ export const lessons = pgTable(
     unique('lessons_tenant_id_id_key').on(t.tenantId, t.id),
     // Per tenant: a global unique would tell one institute that another holds a video id.
     uniqueIndex('lessons_tenant_video_key').on(t.tenantId, t.videoId),
-    index('lessons_tenant_class_month_idx').on(t.tenantId, t.classId, t.month).where(sql`${t.deletedAt} is null`),
+    index('lessons_tenant_class_month_idx')
+      .on(t.tenantId, t.classId, t.month)
+      .where(sql`${t.deletedAt} is null`),
     foreignKey({
       name: 'lessons_class_fk',
       columns: [t.tenantId, t.classId],
@@ -110,5 +112,116 @@ export const lessonVideos = pgTable(
       foreignColumns: [lessons.tenantId, lessons.videoId],
     }),
     check('lesson_videos_size_safe', sql`${t.sizeBytes} between 0 and 9007199254740991`),
+  ],
+);
+
+export const tuteStatus = pgEnum('tute_status', ['uploading', 'processing', 'ready', 'failed']);
+export const tuteFailure = pgEnum('tute_failure', [
+  'unreadable',
+  'password',
+  'too_complex',
+  'not_uploaded',
+]);
+
+/**
+ * LES-04 — the PDF of a lesson: the whole lesson (`source = 'pdf'`) or an extra next to a video.
+ * `object_key` is the untouched upload and is never handed out. `clean_key` is the version the
+ * worker wrote after checking it. Whoever may open the lesson may open the tute; nothing about
+ * access is stored here.
+ */
+export const lessonTutes = pgTable(
+  'lesson_tutes',
+  {
+    id: id(),
+    tenantId: tenantId().references(() => tenants.id, { onDelete: 'cascade' }),
+    lessonId: uuid('lesson_id').notNull(),
+    /** The teacher's file name. For display only. */
+    name: text('name').notNull(),
+    /** The declared size, which the presigned upload enforces. */
+    sizeBytes: integer('size_bytes').notNull(),
+    status: tuteStatus('status').notNull().default('uploading'),
+    failure: tuteFailure('failure'),
+    objectKey: text('object_key').notNull(),
+    cleanKey: text('clean_key'),
+    submittedAt: instant('submitted_at'),
+    createdBy: uuid('created_by').notNull(),
+    deletedAt: instant('deleted_at'),
+    /** The untouched upload is gone for good (its upload URL has expired too). */
+    originalRemovedAt: instant('original_removed_at'),
+    /** A deleted tute has no file or student copy left in storage. */
+    removedAt: instant('removed_at'),
+    ...timestamps(),
+  },
+  (t) => [
+    unique('lesson_tutes_tenant_id_id_key').on(t.tenantId, t.id),
+    unique('lesson_tutes_tenant_object_key').on(t.tenantId, t.objectKey),
+    uniqueIndex('lesson_tutes_one_per_lesson')
+      .on(t.tenantId, t.lessonId)
+      .where(sql`${t.deletedAt} is null`),
+    // The sweep looks only for rows that still have something to do.
+    index('lesson_tutes_open_work_idx')
+      .on(t.tenantId, t.createdAt)
+      .where(
+        sql`${t.originalRemovedAt} is null or (${t.deletedAt} is not null and ${t.removedAt} is null)`,
+      ),
+    foreignKey({
+      name: 'lesson_tutes_lesson_fk',
+      columns: [t.tenantId, t.lessonId],
+      foreignColumns: [lessons.tenantId, lessons.id],
+    }),
+    foreignKey({
+      name: 'lesson_tutes_created_by_fk',
+      columns: [t.tenantId, t.createdBy],
+      foreignColumns: [tenantUsers.tenantId, tenantUsers.id],
+    }),
+    check('lesson_tutes_name_length', sql`char_length(${t.name}) between 1 and 120`),
+    check('lesson_tutes_size', sql`${t.sizeBytes} between 1 and 52428800`),
+    check(
+      'lesson_tutes_object_tenant_prefix',
+      sql`${t.objectKey} like ${t.tenantId}::text || '/%'`,
+    ),
+    check(
+      'lesson_tutes_clean_tenant_prefix',
+      sql`${t.cleanKey} is null or (${t.cleanKey} like ${t.tenantId}::text || '/%' and ${t.cleanKey} <> ${t.objectKey})`,
+    ),
+    check('lesson_tutes_ready_state', sql`(${t.status} = 'ready') = (${t.cleanKey} is not null)`),
+    check('lesson_tutes_failed_state', sql`(${t.status} = 'failed') = (${t.failure} is not null)`),
+    check('lesson_tutes_removed_state', sql`${t.removedAt} is null or ${t.deletedAt} is not null`),
+  ],
+);
+
+/**
+ * LES-10 — one student's watermarked copy of a tute. Made on request and deleted after a day: it
+ * carries personal data and can always be made again.
+ */
+export const tuteCopies = pgTable(
+  'tute_copies',
+  {
+    id: id(),
+    tenantId: tenantId().references(() => tenants.id, { onDelete: 'cascade' }),
+    tuteId: uuid('tute_id').notNull(),
+    studentId: uuid('student_id').notNull(),
+    objectKey: text('object_key').notNull(),
+    requestedAt: instant('requested_at').notNull(),
+    /** Null while the worker still has to write it. */
+    readyAt: instant('ready_at'),
+    ...timestamps(),
+  },
+  (t) => [
+    unique('tute_copies_tenant_id_id_key').on(t.tenantId, t.id),
+    unique('tute_copies_one_per_student').on(t.tenantId, t.tuteId, t.studentId),
+    unique('tute_copies_tenant_object_key').on(t.tenantId, t.objectKey),
+    index('tute_copies_requested_idx').on(t.tenantId, t.requestedAt),
+    foreignKey({
+      name: 'tute_copies_tute_fk',
+      columns: [t.tenantId, t.tuteId],
+      foreignColumns: [lessonTutes.tenantId, lessonTutes.id],
+    }),
+    foreignKey({
+      name: 'tute_copies_student_fk',
+      columns: [t.tenantId, t.studentId],
+      foreignColumns: [students.tenantId, students.userId],
+    }),
+    check('tute_copies_object_tenant_prefix', sql`${t.objectKey} like ${t.tenantId}::text || '/%'`),
   ],
 );

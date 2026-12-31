@@ -96,6 +96,12 @@ export interface World {
   /** Provider video of `lessonVideoId`, and one of a lesson that has no provider row yet. */
   videoId: string;
   spareVideoId: string;
+  /** The lesson of `spareVideoId`; it has no tute yet. */
+  spareLessonId: string;
+  tuteId: string;
+  /** A deleted tute without copies. */
+  spareTuteId: string;
+  tuteCopyId: string;
   lessonId: string;
 }
 
@@ -328,7 +334,44 @@ const freshLessonVideo = (w: World): Row => ({
   video_id: w.spareVideoId,
 });
 
+const freshTute = (w: World): Row => ({
+  tenant_id: w.tenantId,
+  lesson_id: w.spareLessonId,
+  name: 'Tute 08.pdf',
+  size_bytes: 2048,
+  object_key: `${w.tenantId}/tutes/2026/10/fresh.pdf`,
+  created_by: w.staffUserId,
+});
+
+const freshTuteCopy = (w: World): Row => ({
+  tenant_id: w.tenantId,
+  tute_id: w.spareTuteId,
+  student_id: w.studentUserId,
+  object_key: `${w.tenantId}/tute-copies/2026/10/fresh.pdf`,
+  requested_at: new Date(),
+});
+
 export const TABLES = {
+  lesson_tutes: {
+    access: 'projection',
+    tenantColumn: 'tenant_id',
+    key: (w) => ({ id: w.tuteId }),
+    fresh: freshTute,
+    crossTenantRefs: {
+      lesson: (a, b) => ({ ...freshTute(a), lesson_id: b.spareLessonId }),
+      createdBy: (a, b) => ({ ...freshTute(a), created_by: b.staffUserId }),
+    },
+  },
+  tute_copies: {
+    access: 'lifecycle',
+    tenantColumn: 'tenant_id',
+    key: (w) => ({ id: w.tuteCopyId }),
+    fresh: freshTuteCopy,
+    crossTenantRefs: {
+      tute: (a, b) => ({ ...freshTuteCopy(a), tute_id: b.spareTuteId }),
+      student: (a, b) => ({ ...freshTuteCopy(a), student_id: b.studentUserId }),
+    },
+  },
   lesson_videos: {
     access: 'projection',
     tenantColumn: 'tenant_id',
@@ -413,8 +456,17 @@ export const TABLES = {
     key: (w) => ({ id: w.checkoutId }),
     fresh: freshCheckout,
     crossTenantRefs: {
-      student: (a, b) => ({ ...freshCheckout(a), student_id: b.studentUserId, created_by: b.studentUserId }),
-      createdBy: (a, b) => ({ ...freshCheckout(a), kind: 'test', student_id: null, created_by: b.staffUserId }),
+      student: (a, b) => ({
+        ...freshCheckout(a),
+        student_id: b.studentUserId,
+        created_by: b.studentUserId,
+      }),
+      createdBy: (a, b) => ({
+        ...freshCheckout(a),
+        kind: 'test',
+        student_id: null,
+        created_by: b.staffUserId,
+      }),
     },
   },
   payhere_checkout_lines: {
@@ -1026,8 +1078,21 @@ export async function createWorld(owner: Db, label: string, includeLedger = true
           const messages = await tx
             .insert(schema.smsMessages)
             .values([
-              { tenantId, messageId: `world-${tag}`, template: 'fee.reminder', segments: 1, costCents: 500, status: 'sent' },
-              { tenantId, messageId: `spare-${tag}`, template: 'fee.reminder', segments: 1, costCents: 500 },
+              {
+                tenantId,
+                messageId: `world-${tag}`,
+                template: 'fee.reminder',
+                segments: 1,
+                costCents: 500,
+                status: 'sent',
+              },
+              {
+                tenantId,
+                messageId: `spare-${tag}`,
+                template: 'fee.reminder',
+                segments: 1,
+                costCents: 500,
+              },
             ])
             .returning();
           const topUp = one(
@@ -1128,7 +1193,10 @@ export async function createWorld(owner: Db, label: string, includeLedger = true
             spareCheckoutId: spareCheckout.id,
             checkoutLineId: checkoutLine.id,
             smsWalletId: wallet.id,
-            smsMessageId: one(messages.filter((m) => m.messageId === `world-${tag}`), 'sms message').id,
+            smsMessageId: one(
+              messages.filter((m) => m.messageId === `world-${tag}`),
+              'sms message',
+            ).id,
             smsSpareMessageId: `spare-${tag}`,
             smsLedgerId: topUp.id,
             smsTopUpRequestId: topUpRequest.id,
@@ -1208,19 +1276,68 @@ export async function createWorld(owner: Db, label: string, includeLedger = true
     );
     // Two uploaded lessons: one with its provider row, one still without (for `fresh`).
     const [videoId, spareVideoId] = [randomUUID(), randomUUID()];
-    await tx.insert(schema.lessons).values(
-      [videoId, spareVideoId].map((id) => ({
-        tenantId,
-        classId: klass.id,
-        month: '2026-10-01',
-        title: 'World video',
-        source: 'video' as const,
-        access: 'paid' as const,
-        status: 'ready' as const,
-        releaseAt: new Date(),
-        videoId: id,
-        createdBy: staff.id,
-      })),
+    const videoLessons = await tx
+      .insert(schema.lessons)
+      .values(
+        [videoId, spareVideoId].map((id) => ({
+          tenantId,
+          classId: klass.id,
+          month: '2026-10-01',
+          title: 'World video',
+          source: 'video' as const,
+          access: 'paid' as const,
+          status: 'ready' as const,
+          releaseAt: new Date(),
+          videoId: id,
+          createdBy: staff.id,
+        })),
+      )
+      .returning({ id: schema.lessons.id, videoId: schema.lessons.videoId });
+    const spareLessonId = one(
+      videoLessons.filter((l) => l.videoId === spareVideoId),
+      'lesson',
+    ).id;
+    const tute = one(
+      await tx
+        .insert(schema.lessonTutes)
+        .values({
+          tenantId,
+          lessonId: lesson.id,
+          name: 'Tute 07.pdf',
+          sizeBytes: 1024,
+          objectKey: `${tenantId}/tutes/2026/10/world.pdf`,
+          createdBy: staff.id,
+        })
+        .returning(),
+      'tute',
+    );
+    const spareTute = one(
+      await tx
+        .insert(schema.lessonTutes)
+        .values({
+          tenantId,
+          lessonId: lesson.id,
+          name: 'Tute 06.pdf',
+          sizeBytes: 1024,
+          objectKey: `${tenantId}/tutes/2026/10/deleted.pdf`,
+          createdBy: staff.id,
+          deletedAt: new Date(),
+        })
+        .returning(),
+      'deleted tute',
+    );
+    const tuteCopy = one(
+      await tx
+        .insert(schema.tuteCopies)
+        .values({
+          tenantId,
+          tuteId: tute.id,
+          studentId: student.id,
+          objectKey: `${tenantId}/tute-copies/2026/10/world.pdf`,
+          requestedAt: new Date(),
+        })
+        .returning(),
+      'tute copy',
     );
     const lessonVideo = one(
       await tx.insert(schema.lessonVideos).values({ tenantId, videoId }).returning(),
@@ -1231,6 +1348,10 @@ export async function createWorld(owner: Db, label: string, includeLedger = true
       lessonVideoId: lessonVideo.id,
       videoId,
       spareVideoId,
+      spareLessonId,
+      tuteId: tute.id,
+      spareTuteId: spareTute.id,
+      tuteCopyId: tuteCopy.id,
       lessonId: lesson.id,
       tag,
       tenantId,

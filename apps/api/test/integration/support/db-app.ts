@@ -18,6 +18,7 @@ import { createSmsProcessor, SMS_BILLING } from '../../../src/jobs/sms/sms.proce
 import { InlineJobProducer } from '../../../src/jobs/testing/inline-jobs';
 import { ImportRunner } from '../../../src/modules/imports/import-runner';
 import { ReceiptJobRunner } from '../../../src/modules/fees/receipt-jobs';
+import { TuteJobRunner } from '../../../src/modules/lessons/tute-jobs';
 import { VideoJobRunner } from '../../../src/modules/lessons/video-jobs';
 import { MediaJobRunner } from '../../../src/modules/slips/media-jobs';
 import { TENANT_CACHE } from '../../../src/modules/tenancy/db-tenant-resolver';
@@ -97,6 +98,7 @@ export async function createDbTestApp(env: Record<string, string> = {}): Promise
   processors.receipts = (payload) => app.get(ReceiptJobRunner).run(payload);
   processors.media = (payload) => app.get(MediaJobRunner).run(payload, jobs);
   processors.videos = (payload) => app.get(VideoJobRunner).run(payload, jobs);
+  processors.tutes = (payload) => app.get(TuteJobRunner).run(payload, jobs);
   processors.imports = async (payload, ctx) => {
     await importRunner.run(payload, ctx);
   };

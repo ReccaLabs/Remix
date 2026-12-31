@@ -19,7 +19,14 @@ import { actor, classNotFound, inIds, validation } from '../classes/class-suppor
 import { DB } from '../db/db.module';
 import { visibleClassIds } from '../people/scope';
 
-const { classes, lessons } = schema;
+const { classes, lessons, lessonTutes } = schema;
+
+/** Join condition: the tute a lesson has now (at most one, migration 0028). */
+export const tuteOf = and(
+  eq(lessonTutes.tenantId, lessons.tenantId),
+  eq(lessonTutes.lessonId, lessons.id),
+  isNull(lessonTutes.deletedAt),
+);
 type ListQuery = z.output<(typeof API.listLessons)['query']>;
 type CreateYoutubeBody = EndpointBody<typeof API.createYoutubeLesson>;
 type UpdateBody = EndpointBody<typeof API.updateLesson>;
@@ -137,7 +144,7 @@ export class LessonsService {
 
   async remove(tenantId: string, session: AuthSession, id: string): Promise<undefined> {
     const now = this.clock.now();
-    const { videoId } = await withTenant(this.db, tenantId, async (tx) => {
+    const { videoId, tuteId } = await withTenant(this.db, tenantId, async (tx) => {
       const current = await this.scoped(tx, session, id, { lock: true });
       await tx.update(lessons).set({ deletedAt: now }).where(eq(lessons.id, id));
       await this.audit.record(tx, tenantId, {
@@ -145,17 +152,29 @@ export class LessonsService {
         action: 'lesson.delete',
         entity: 'lesson',
         entityId: id,
-        before: { classId: current.classId, month: current.month, source: current.source, title: current.title },
+        before: {
+          classId: current.classId,
+          month: current.month,
+          source: current.source,
+          title: current.title,
+        },
       });
-      return current;
+      const [tute] = await tx
+        .update(lessonTutes)
+        .set({ deletedAt: now })
+        .where(and(eq(lessonTutes.lessonId, id), isNull(lessonTutes.deletedAt)))
+        .returning({ id: lessonTutes.id });
+      return { videoId: current.videoId, tuteId: tute?.id };
     });
-    if (videoId) {
-      // After commit. If this enqueue is lost, the sweep removes the video.
-      try {
-        await this.jobs.add('videos', { kind: 'remove', tenantId, lessonId: id });
-      } catch (error) {
-        this.logger.error({ tenantId, lessonId: id, err: error }, 'Video removal enqueue failed');
-      }
+    // After commit. If one of these is lost, the sweep removes the files.
+    try {
+      if (videoId) await this.jobs.add('videos', { kind: 'remove', tenantId, lessonId: id });
+      if (tuteId) await this.jobs.add('tutes', { kind: 'remove', tenantId, tuteId });
+    } catch (error) {
+      this.logger.error(
+        { tenantId, lessonId: id, err: error },
+        'Lesson file removal enqueue failed',
+      );
     }
     return undefined;
   }
@@ -173,7 +192,12 @@ export class LessonsService {
   }
 
   /** The stored lesson; 404 when missing, deleted or outside a teacher's scope. */
-  async scoped(tx: Tx, session: AuthSession, id: string, options: { lock?: boolean } = {}): Promise<LessonRow> {
+  async scoped(
+    tx: Tx,
+    session: AuthSession,
+    id: string,
+    options: { lock?: boolean } = {},
+  ): Promise<LessonRow> {
     const scope = await visibleClassIds(tx, session);
     const query = tx
       .select()
@@ -194,13 +218,26 @@ export class LessonsService {
   private async rows(tx: Tx, where: SQL | undefined, limit: number): Promise<Lesson[]> {
     const now = this.clock.now();
     const found = await tx
-      .select({ lesson: lessons, className: classes.name })
+      .select({
+        lesson: lessons,
+        className: classes.name,
+        tute: {
+          name: lessonTutes.name,
+          sizeBytes: lessonTutes.sizeBytes,
+          status: lessonTutes.status,
+          failure: lessonTutes.failure,
+        },
+      })
       .from(lessons)
-      .innerJoin(classes, and(eq(classes.tenantId, lessons.tenantId), eq(classes.id, lessons.classId)))
+      .innerJoin(
+        classes,
+        and(eq(classes.tenantId, lessons.tenantId), eq(classes.id, lessons.classId)),
+      )
+      .leftJoin(lessonTutes, tuteOf)
       .where(and(isNull(lessons.deletedAt), where))
       .orderBy(desc(lessons.month), desc(lessons.releaseAt), desc(lessons.id))
       .limit(limit);
-    return found.map(({ lesson, className }) => ({
+    return found.map(({ lesson, className, tute }) => ({
       id: lesson.id,
       classId: lesson.classId,
       className,
@@ -213,6 +250,7 @@ export class LessonsService {
       releaseAt: lesson.releaseAt.toISOString(),
       durationSec: lesson.durationSec,
       youtubeId: lesson.youtubeId,
+      tute,
       createdAt: lesson.createdAt.toISOString(),
     }));
   }

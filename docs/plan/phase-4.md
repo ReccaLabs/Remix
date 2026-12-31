@@ -4,7 +4,7 @@
 
 ## Scope
 
-LES-01…09 · LES-11 · admin Lessons 9a–9e · Lesson Player 4a–4c · Student Classes 3a–3e. LES-10 (PDF watermark) only if time allows. Deferred: LES-12 own Bunny account (R2), anonymous free previews on the public site (WEB-01, Phase 6).
+LES-01…09 · LES-11 · admin Lessons 9a–9e · Lesson Player 4a–4c · Student Classes 3a–3e. LES-10 (PDF watermark) was built with 4-C. Deferred: LES-12 own Bunny account (R2), anonymous free previews on the public site (WEB-01, Phase 6).
 
 ## Tracks
 
@@ -15,7 +15,7 @@ Same way of working as Phase 3: one worktree and one PR per track, contracts fir
 | 4-0 | Contracts + ADR | lead | owner | — | ADR 0010, `packages/types/src/api/lessons.ts`, endpoints, `lessons.*` permissions |
 | 4-A | Lessons core | Opus | lead (access rule) | 0025–0026 | `lessons` table + RLS, admin list/create/edit/delete, YouTube lessons, release time, student month list and lesson detail behind `canAccess` (LES-01, 03, 05; API of 07, 08) |
 | 4-B | Bunny video | Opus | lead line by line | 0027 | Bunny adapter, TUS upload, signed webhook, stuck-video job, playback token, delete job (LES-02, API of 06) |
-| 4-C | Tutes | Opus | lead (uploads) | 0028–0029 | PDF uploads ≤ 50 MB, magic-byte check, attach to a lesson, signed download (LES-04) |
+| 4-C | Tutes | Opus | lead (uploads) | 0028–0029 | PDF uploads ≤ 50 MB, magic-byte check, attach to a lesson, signed download (LES-04), watermarked student copy (LES-10) |
 | 4-D | Admin UI | Sonnet | report + CI | — | Lessons 9a–9e with upload progress |
 | 4-E | Student UI | Sonnet | lead (CSP) | — | class page, player, watermark, locked month, free preview (LES-06, 07, 08) |
 | 4-F | Progress + usage | Sonnet | lead (RLS) | 0030–0031 | resume, mark as done, continue watching, view counts, GB per tenant per day (LES-09, 11) |
@@ -42,4 +42,5 @@ Order: 4-A → (4-B ∥ 4-C) → (4-D ∥ 4-F) → 4-E → 4-G → 4-S.
 | 4-0 Contracts + ADR | built, waiting for the owner's review |
 | 4-A Lessons core | built, waiting for review ([report](reports/p4-a-lessons-core.md)) |
 | 4-B Bunny video | built on the mock provider, waiting for review and a Bunny test library ([report](reports/p4-b-bunny-video.md)) |
-| 4-C … 4-S | waiting |
+| 4-C Tutes | built, API only, waiting for review ([report](reports/p4-c-pdf-tutes.md)) |
+| 4-D … 4-S | waiting |
