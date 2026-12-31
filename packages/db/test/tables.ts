@@ -92,6 +92,7 @@ export interface World {
   checkoutId: string;
   spareCheckoutId: string;
   checkoutLineId: string;
+  lessonId: string;
 }
 
 type Row = Record<string, unknown>;
@@ -305,7 +306,30 @@ const freshSmsTopUpRequest = (w: World): Row => ({
   requested_by: w.staffUserId,
 });
 
+const freshLesson = (w: World): Row => ({
+  tenant_id: w.tenantId,
+  class_id: w.classId,
+  month: '2026-10-01',
+  title: 'Fresh lesson',
+  source: 'youtube',
+  access: 'free',
+  status: 'ready',
+  release_at: new Date(),
+  youtube_id: 'abcdefghi_1',
+  created_by: w.staffUserId,
+});
+
 export const TABLES = {
+  lessons: {
+    access: 'projection',
+    tenantColumn: 'tenant_id',
+    key: (w) => ({ id: w.lessonId }),
+    fresh: freshLesson,
+    crossTenantRefs: {
+      class: (a, b) => ({ ...freshLesson(a), class_id: b.classId }),
+      createdBy: (a, b) => ({ ...freshLesson(a), created_by: b.staffUserId }),
+    },
+  },
   sms_wallets: {
     access: 'projection',
     singleton: true,
@@ -1146,8 +1170,27 @@ export async function createWorld(owner: Db, label: string, includeLedger = true
           'card',
         )
       : { id: '' };
+    const lesson = one(
+      await tx
+        .insert(schema.lessons)
+        .values({
+          tenantId,
+          classId: klass.id,
+          month: '2026-10-01',
+          title: 'World lesson',
+          source: 'youtube',
+          access: 'free',
+          status: 'ready',
+          releaseAt: new Date(),
+          youtubeId: 'abcdefghi_0',
+          createdBy: staff.id,
+        })
+        .returning(),
+      'lesson',
+    );
     return {
       cardId: card.id,
+      lessonId: lesson.id,
       tag,
       tenantId,
       slug,

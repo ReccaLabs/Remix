@@ -58,6 +58,16 @@ import {
 } from './cards';
 import { idParamsSchema } from './common';
 import {
+  createYoutubeLessonSchema,
+  lessonSchema,
+  listLessonsQuerySchema,
+  listLessonsResponseSchema,
+  myClassLessonsResponseSchema,
+  myLessonSchema,
+  myLessonsQuerySchema,
+  updateLessonSchema,
+} from './lessons';
+import {
   approveSlipSchema,
   cashPaymentSchema,
   checkoutResponseSchema,
@@ -398,6 +408,44 @@ export const API = {
   },
   /** 409 CONFLICT while a class still uses the hall. */
   deleteHall: { method: 'DELETE', path: '/api/v1/admin/halls/:id', params: idParamsSchema },
+
+  /** LES-01/03/05 — lessons of a class and month. Teachers: own classes only (STF-02). */
+  listLessons: {
+    method: 'GET',
+    path: '/api/v1/admin/lessons',
+    query: listLessonsQuerySchema,
+    response: listLessonsResponseSchema,
+  },
+  /** LES-03 — always free: YouTube cannot be protected. 404 for a class the caller cannot see. */
+  createYoutubeLesson: {
+    method: 'POST',
+    path: '/api/v1/admin/lessons/youtube',
+    request: createYoutubeLessonSchema,
+    response: lessonSchema,
+  },
+  updateLesson: {
+    method: 'PATCH',
+    path: '/api/v1/admin/lessons/:id',
+    params: idParamsSchema,
+    request: updateLessonSchema,
+    response: lessonSchema,
+  },
+  deleteLesson: { method: 'DELETE', path: '/api/v1/admin/lessons/:id', params: idParamsSchema },
+  /** LES-08 — one month of a class. 404 unless the student is, or was, in the class. */
+  myClassLessons: {
+    method: 'GET',
+    path: '/api/v1/me/classes/:id/lessons',
+    params: idParamsSchema,
+    query: myLessonsQuerySchema,
+    response: myClassLessonsResponseSchema,
+  },
+  /** LES-06/07 — 403 PAYMENT_REQUIRED when the month is not paid (ADR 0010 §2). */
+  myLesson: {
+    method: 'GET',
+    path: '/api/v1/me/lessons/:id',
+    params: idParamsSchema,
+    response: myLessonSchema,
+  },
 
   /** STF-01/03 */
   listTeachers: { method: 'GET', path: '/api/v1/admin/teachers', response: teachersResponseSchema },

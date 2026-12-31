@@ -176,6 +176,20 @@
       "when": 1798708806270,
       "tag": "0024_p3s_money_fixes_security",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1798709521124,
+      "tag": "0025_lessons",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1798709521545,
+      "tag": "0026_lessons_rls",
+      "breakpoints": true
     }
   ]
 }

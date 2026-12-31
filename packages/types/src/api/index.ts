@@ -9,5 +9,6 @@ export * from './imports';
 export * from './admin';
 export * from './fees';
 export * from './cards';
+export * from './lessons';
 export * from './routes';
 export * from './client';

@@ -23,6 +23,9 @@ export const PERMISSIONS = [
   'fees.settings',
   'sms.send',
   'sms.wallet',
+  // Phase 4 - lessons (ADR 0010). Teachers: only their own classes (STF-02).
+  'lessons.read',
+  'lessons.write',
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
@@ -40,7 +43,7 @@ export const ROLE_PERMISSIONS: Readonly<Record<StaffRole, readonly Permission[]>
   // Admins run the institute day to day but cannot change staff, settings or money rules, and
   // cannot reverse payments (FEE-11: owner only).
   admin: ALL.filter((p) => !OWNER_ONLY.includes(p)),
-  teacher: ['dashboard.view', 'students.read', 'classes.read'],
+  teacher: ['dashboard.view', 'students.read', 'classes.read', 'lessons.read', 'lessons.write'],
   cashier: ['dashboard.view', 'students.read', 'classes.read', 'fees.read', 'fees.collect'],
   gatekeeper: ['students.read'],
 };

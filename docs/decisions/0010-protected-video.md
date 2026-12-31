@@ -1,0 +1,64 @@
+# 0010 — Lessons and protected video: Bunny Stream, access rule, playback tokens
+
+- **Status:** Accepted · 2026-12-31
+- **Settles:** [roadmap §6](../plan/05-roadmap.md#6-decision-backlog-adrs) item 0010; LES-01…09 and LES-11; the `VideoProvider` row of [03-architecture](../plan/03-architecture.md).
+
+## Context
+
+Teachers sell monthly access to recorded lessons. A lesson must play on a cheap phone, only for students who paid for that month, and be unattractive to re-share. Video must never pass through our servers (bandwidth), and an upload over a weak connection must resume.
+
+## Decision
+
+### 1. Lessons
+
+A `lessons` row belongs to one class and one billing month. It has a source and an access rule:
+
+| Source | Stored | Who can watch |
+| --- | --- | --- |
+| `video` | Bunny video id | `paid` (that class and month) or `free` |
+| `youtube` | the 11-character YouTube id, never a URL | `free` only, enforced by a DB check: YouTube cannot be protected |
+| `pdf` | a tute file ([ADR 0009](0009-file-storage.md)) | `paid` or `free` |
+
+- Stored status is `uploading → processing → ready`, or `failed`. YouTube lessons are `ready` at once. "Scheduled" is **derived** (`ready` and `release_at` in the future), so no job has to flip it on time.
+- Students see a lesson only when it is `ready`, released and not deleted. The release time applies to free lessons too.
+- Deleting is a soft delete. The provider video is removed by a job.
+
+### 2. Who may watch
+
+- `free`: any signed-in student of the tenant. Anonymous previews on the public site come with WEB-01 (Phase 6).
+- `paid`: only when `canAccess(student, class, month)` from [ADR 0008](0008-fee-ledger.md) is true. There is no second rule and no cached "unlocked" flag, so a reversal locks the lesson at the next request.
+- A student in the class sees the **titles** of a locked month they were enrolled in (that is what the "Pay to unlock" screen shows). The locked response carries no video id, YouTube id, notes or file.
+- A missing lesson, another tenant's lesson, an unreleased lesson and a paid lesson of a month the student was not enrolled in all return the same 404. A locked one returns 403 `PAYMENT_REQUIRED`.
+- Staff preview needs `lessons.read`; teachers only for their own classes (STF-02).
+
+### 3. Bunny Stream
+
+- One platform library per environment, one **collection per tenant**. BYO accounts are LES-12 (R2).
+- **Upload:** the API creates the video, then returns TUS headers whose signature is `SHA256(libraryId + apiKey + expires + videoId)`. The browser uploads straight to Bunny and can resume. The library API key never leaves the API. The signature covers one video id and expires; a long upload asks for a new signature for the *same* lesson.
+- **Webhook:** Bunny signs the raw body with HMAC-SHA256 using the library's read-only API key (`X-BunnyStream-Signature`). We compare in constant time over the raw bytes, before parsing. The payload is a hint, not a fact: after a valid signature we **read the video back** from Bunny for status, length and size. The library id must be ours, the tenant is found from our own row, unknown videos return 200 and change nothing, and a replay is a no-op.
+- A job re-reads videos stuck in `processing`, so a lost webhook does not leave a lesson hanging.
+
+### 4. Playback
+
+- `POST /me/lessons/:id/playback` runs the access check and returns the embed URL with `token = SHA256(tokenKey + videoId + expires)`. It is a POST because it issues a credential, so it is never cached, prefetched or logged with a token.
+- Tokens live **≤ 2 h** (`MAX_PLAYBACK_TTL_SEC`): the lesson length plus a margin, capped. The player asks for a new one, which re-runs the access check.
+- The library must have token authentication on, and allow only tenant domains as referrers. Direct file and MP4 access stay off. This is library configuration, checked by the go-live checklist because the API cannot see it.
+- **Watermark:** the page moves `BR-1042 · 077 xxx 4521` over the player. The API builds that text with the phone already masked. It deters sharing and helps trace a leak; it does not stop a screen recorder, and we must not claim that it does.
+
+### 5. Progress and usage
+
+- `lesson_progress` has one row per student and lesson: position, furthest point, completed time. A view is a distinct student who started the lesson. The position is a convenience the client reports; nothing about money or attendance may depend on it.
+- `usage_daily` stores bytes delivered and stored per tenant per day, filled by a job from Bunny statistics.
+
+## Alternatives considered
+
+- **Self-hosted HLS on R2.** No licence cost, but we would run transcoding, key delivery and a player.
+- **DRM (Widevine/FairPlay).** Stronger, but costs per licence and fails on many cheap or rooted phones. It can be added later at the same provider.
+- **Storing "unlocked" on the lesson or enrolment.** Faster, but it can disagree with the ledger. Money rules stay in one place.
+- **Trusting the webhook status.** Saves one request, but a leaked read-only key could then mark any upload ready.
+
+## Consequences
+
+- Playback fails closed: if Bunny or the database is down, no token is issued.
+- A token already issued stays valid until it expires, so a reversal can take up to 2 h to stop a session in progress.
+- Production needs four secrets (library API key, read-only key, token key, webhook URL registered at Bunny). Development and CI use the mock provider.

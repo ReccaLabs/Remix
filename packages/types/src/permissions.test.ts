@@ -17,7 +17,14 @@ describe('permissions', () => {
     for (const p of PERMISSIONS) expect(can([], p)).toBe(false);
   });
 
-  it('lets teachers read but not write', () => {
+  it('lets owners, admins and teachers manage lessons, nobody else', () => {
+    for (const p of ['lessons.read', 'lessons.write'] as const) {
+      for (const role of ['owner', 'admin', 'teacher'] as const) expect(can([role], p)).toBe(true);
+      for (const role of ['cashier', 'gatekeeper'] as const) expect(can([role], p)).toBe(false);
+    }
+  });
+
+  it('lets teachers read people and classes but not change them', () => {
     expect(can(['teacher'], 'classes.read')).toBe(true);
     expect(can(['teacher'], 'classes.write')).toBe(false);
     expect(can(['teacher'], 'students.write')).toBe(false);

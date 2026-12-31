@@ -1,0 +1,176 @@
+import { z } from 'zod';
+import { isoDateTime as anyDateTime, monthSchema as anyMonth } from './common';
+
+/**
+ * Phase 4 — lessons. Rules: ADR 0010 (video, access) and ADR 0008 (`canAccess` is the only unlock
+ * rule). Clients never send a status or an "unlocked" flag; both are derived by the API.
+ */
+
+export const LESSON_SOURCES = ['video', 'youtube', 'pdf'] as const;
+export type LessonSource = (typeof LESSON_SOURCES)[number];
+
+/** `paid` = students who paid that class and month; `free` = every signed-in student. */
+export const LESSON_ACCESS = ['paid', 'free'] as const;
+export type LessonAccess = (typeof LESSON_ACCESS)[number];
+
+/** What the admin list shows. `scheduled` is derived: ready, but `releaseAt` is in the future. */
+export const LESSON_STATUSES = ['uploading', 'processing', 'scheduled', 'ready', 'failed'] as const;
+export type LessonStatus = (typeof LESSON_STATUSES)[number];
+
+const YOUTUBE_ID = /^[A-Za-z0-9_-]{11}$/;
+const YOUTUBE_HOSTS = new Set([
+  'youtube.com',
+  'www.youtube.com',
+  'm.youtube.com',
+  'youtube-nocookie.com',
+  'www.youtube-nocookie.com',
+]);
+
+/**
+ * The video id in a YouTube link, or `null`. Only the id is stored and the embed URL is built from
+ * it, so nothing a user typed ever becomes an iframe address.
+ */
+export function youtubeVideoId(link: string): string | null {
+  let url: URL;
+  try {
+    url = new URL(link.trim());
+  } catch {
+    return null;
+  }
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
+  const host = url.hostname.toLowerCase();
+  const [first, second] = url.pathname.split('/').filter(Boolean);
+  let id: string | null | undefined;
+  if (host === 'youtu.be') id = first;
+  else if (YOUTUBE_HOSTS.has(host)) {
+    if (first === 'watch') id = url.searchParams.get('v');
+    else if (first === 'embed' || first === 'shorts' || first === 'live') id = second;
+  }
+  return id && YOUTUBE_ID.test(id) ? id : null;
+}
+
+/** Dates a lesson can really have; the format alone would let the year 0000 through. */
+const sensible = (v: string) => v >= '2000' && v < '2100';
+const monthSchema = anyMonth.refine(sensible, 'Choose a month between 2000 and 2099');
+const isoDateTime = anyDateTime.refine(sensible, 'Choose a date between 2000 and 2099');
+
+const title = z.string().trim().min(1).max(120);
+const notes = z.string().trim().max(4000);
+
+// ----- Admin (LES-01/03/05) ------------------------------------------------------------------
+
+export const listLessonsQuerySchema = z.strictObject({
+  classId: z.uuid().optional(),
+  month: monthSchema.optional(),
+  q: z.string().trim().max(80).optional(),
+});
+export type ListLessonsQuery = z.input<typeof listLessonsQuerySchema>;
+
+export const lessonSchema = z.object({
+  id: z.uuid(),
+  classId: z.uuid(),
+  className: z.string(),
+  month: monthSchema,
+  title: z.string(),
+  notes: z.string().nullable(),
+  source: z.enum(LESSON_SOURCES),
+  access: z.enum(LESSON_ACCESS),
+  status: z.enum(LESSON_STATUSES),
+  releaseAt: isoDateTime,
+  durationSec: z.number().int().nonnegative().nullable(),
+  youtubeId: z.string().nullable(),
+  createdAt: isoDateTime,
+});
+export type Lesson = z.infer<typeof lessonSchema>;
+
+/** Newest month first, then newest release. Bounded: `truncated` says when more rows exist. */
+export const listLessonsResponseSchema = z.object({
+  items: z.array(lessonSchema),
+  truncated: z.boolean(),
+});
+export type ListLessonsResponse = z.infer<typeof listLessonsResponseSchema>;
+
+/**
+ * LES-03 — a YouTube lesson. There is no `access` field on purpose: YouTube cannot be protected,
+ * so these lessons are always free. `releaseAt` omitted = now.
+ */
+export const createYoutubeLessonSchema = z.strictObject({
+  classId: z.uuid(),
+  month: monthSchema,
+  title,
+  notes: notes.nullable().default(null),
+  url: z
+    .string()
+    .trim()
+    .max(300)
+    .refine((v) => youtubeVideoId(v) !== null, 'Paste a link to one YouTube video'),
+  releaseAt: isoDateTime.optional(),
+});
+export type CreateYoutubeLessonRequest = z.input<typeof createYoutubeLessonSchema>;
+
+/** The class cannot change: it decides who paid for the lesson. */
+export const updateLessonSchema = z
+  .strictObject({
+    title: title.optional(),
+    notes: notes.nullable().optional(),
+    month: monthSchema.optional(),
+    access: z.enum(LESSON_ACCESS).optional(),
+    releaseAt: isoDateTime.optional(),
+  })
+  .refine((v) => Object.values(v).some((x) => x !== undefined), 'Nothing to change');
+export type UpdateLessonRequest = z.input<typeof updateLessonSchema>;
+
+// ----- Student (LES-07/08) -------------------------------------------------------------------
+
+export const myLessonsQuerySchema = z.strictObject({ month: monthSchema.optional() });
+
+/** A row on the class page. A locked month still lists its titles, and nothing that plays. */
+export const myLessonSummarySchema = z.object({
+  id: z.uuid(),
+  title: z.string(),
+  source: z.enum(LESSON_SOURCES),
+  access: z.enum(LESSON_ACCESS),
+  durationSec: z.number().int().nonnegative().nullable(),
+  releaseAt: isoDateTime,
+  locked: z.boolean(),
+});
+export type MyLessonSummary = z.infer<typeof myLessonSummarySchema>;
+
+export const myClassLessonsResponseSchema = z.object({
+  classId: z.uuid(),
+  className: z.string(),
+  teacherName: z.string().nullable(),
+  /** The month these items belong to. */
+  month: monthSchema,
+  /**
+   * Month tabs, newest first: months the student was enrolled in or paid for. `openCents` is what
+   * is left to pay (null = no invoice yet).
+   */
+  months: z.array(
+    z.object({
+      month: monthSchema,
+      unlocked: z.boolean(),
+      openCents: z.number().int().nonnegative().nullable(),
+    }),
+  ),
+  items: z.array(myLessonSummarySchema),
+});
+export type MyClassLessonsResponse = z.infer<typeof myClassLessonsResponseSchema>;
+
+/** Only sent when the student may watch. Video needs a playback token on top (ADR 0010 §4). */
+export const myLessonSchema = z.object({
+  id: z.uuid(),
+  classId: z.uuid(),
+  className: z.string(),
+  teacherName: z.string().nullable(),
+  month: monthSchema,
+  title: z.string(),
+  notes: z.string().nullable(),
+  source: z.enum(LESSON_SOURCES),
+  access: z.enum(LESSON_ACCESS),
+  durationSec: z.number().int().nonnegative().nullable(),
+  youtubeId: z.string().nullable(),
+  /** In this class this month. False → show "Join this class" next to a free preview (LES-07). */
+  enrolled: z.boolean(),
+});
+export type MyLesson = z.infer<typeof myLessonSchema>;

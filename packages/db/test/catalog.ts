@@ -101,6 +101,7 @@ export const LEDGER_UPDATE_COLUMNS: Readonly<Record<string, readonly string[]>> 
     'status_code',
   ],
   payhere_checkout_lines: [],
+  lessons: ['month', 'title', 'notes', 'access', 'status', 'release_at', 'duration_sec', 'deleted_at'],
 };
 
 /** RLS on, ≥1 policy, tenant_id, tenant-scoped key, owner, updated_at trigger, factory entry. */

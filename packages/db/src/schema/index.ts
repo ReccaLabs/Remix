@@ -22,3 +22,4 @@ export { tenantIntegrations, integrationKind } from './integrations';
 export { smsWallets, smsMessages, smsWalletLedger, smsTopUpRequests } from './sms';
 export { uploads, bankSlips, bankSlipLines, uploadStatus, uploadKind, slipStatus } from './slips';
 export { payhereCheckouts, payhereCheckoutLines, checkoutStatus, checkoutKind } from './checkouts';
+export { lessons, lessonSource, lessonAccess, lessonStatus } from './lessons';

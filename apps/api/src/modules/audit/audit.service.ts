@@ -66,6 +66,10 @@ export type AuditAction =
   | 'enrollment.end'
   | 'enrollment.move'
   | 'enrollment.fee_override'
+  // Lessons (Phase 4).
+  | 'lesson.create'
+  | 'lesson.update'
+  | 'lesson.delete'
   | 'settings.theme_update'
   | 'settings.general_update';
 
