@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { and, asc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, eq, gte, inArray, isNull, sql } from 'drizzle-orm';
 import { schema, withTenant, type Db, type Tx } from '@remix/db';
 import {
   payhereNotifySchema,
@@ -20,14 +20,16 @@ import {
   type VerifiedPaymentNotification,
 } from '../../integrations/payment/payment.provider';
 import { SecretBox } from '../../integrations/secret-box';
+import { APP_CONFIG, type AppConfig } from '../../config/config';
 import { AuditService } from '../audit/audit.service';
 import { DB } from '../db/db.module';
 import { FeesHooks } from './fees-hooks';
 import { lockLedger, recordPayment, type RecordedPayment } from './ledger';
-import { lockMoneySettings } from './payhere-settings.service';
+import { lockMoneySettings, PREVIOUS_CREDENTIALS_MS } from './payhere-settings.service';
 import { safeCents } from './projections';
 
 const {
+  auditLogs,
   payhereCheckouts,
   payhereCheckoutLines,
   invoiceLines,
@@ -68,7 +70,17 @@ interface Merchant {
 }
 
 export type NotifyOutcome =
-  'paid' | 'replayed' | 'status' | 'chargeback' | 'ignored' | 'unknown_order' | 'mismatch';
+  | 'paid'
+  | 'replayed'
+  | 'second_charge'
+  | 'status'
+  | 'chargeback'
+  | 'ignored'
+  | 'unknown_order'
+  | 'mismatch';
+
+/** Rejected notifications come from anyone: at most one audit row per reason and order in this time. */
+const REJECTED_AUDIT_INTERVAL_MS = 10 * 60 * 1000;
 
 /**
  * FEE-04 card payments and the SET-02 test payment through PayHere (ADR 0008 §6). The browser
@@ -86,6 +98,7 @@ export class CheckoutsService {
     private readonly secrets: SecretBox,
     private readonly audit: AuditService,
     private readonly hooks: FeesHooks,
+    @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
 
   // ----- Student (FEE-04) ---------------------------------------------------------------------
@@ -106,7 +119,7 @@ export class CheckoutsService {
       // Same lock as every payment path: the open amounts cannot change under us.
       await lockLedger(tx);
       const merchant = await this.merchant(tx, tenant.id);
-      if (!merchant?.enabled) throw cardUnavailable();
+      if (!merchant?.enabled || !this.takesFees(merchant.mode)) throw cardUnavailable();
       const open = await openLines(tx, lineIds);
       if (open.length !== lineIds.length || open.some((l) => l.studentId !== studentId || l.voided))
         throw new AppException('NOT_FOUND', 404, 'Fee month not found');
@@ -268,15 +281,7 @@ export class CheckoutsService {
       throw notifyRejected(400);
     }
     const payload = parsed.data;
-    const verified = await withTenant(this.db, tenant.id, async (tx) => {
-      const merchant = await this.merchant(tx, tenant.id);
-      if (!merchant) return null;
-      return this.provider.verifyNotification({
-        tenantId: tenant.id,
-        merchant: merchant.config,
-        payload: signedFields(payload),
-      });
-    });
+    const { verified, signedBefore } = await this.verify(tenant.id, payload, now);
     if (!verified || verified.orderId !== payload.order_id) {
       await this.rejected(tenant.id, now, 'signature', payload.order_id);
       throw notifyRejected(403);
@@ -294,6 +299,13 @@ export class CheckoutsService {
           reason: 'unknown_order',
         });
         return { outcome: 'unknown_order' as const, recorded: null };
+      }
+      if (signedBefore && checkout.createdAt > signedBefore) {
+        // Orders made after the change were signed with the new secret: the old one proves nothing.
+        await this.recordNotify(tx, tenant.id, now, 'payhere.notify_rejected', verified, {
+          reason: 'replaced_credentials',
+        });
+        return { outcome: 'ignored' as const, recorded: null };
       }
       if (
         checkout.merchantId !== payload.merchant_id ||
@@ -344,8 +356,34 @@ export class CheckoutsService {
 
     if (n.status === 'success') {
       if (checkout.status === 'paid') {
-        await notice('replayed');
-        return { outcome: 'replayed', recorded: null };
+        if (
+          n.providerPaymentId === checkout.providerPaymentId ||
+          n.providerPaymentId === checkout.secondProviderPaymentId
+        ) {
+          await notice('replayed');
+          return { outcome: 'replayed', recorded: null };
+        }
+        // The student paid the same order twice. `payment_id` is not covered by the signature, so
+        // this never moves money by itself: it is flagged for the owner, who refunds at PayHere.
+        if (!checkout.secondChargeAt) {
+          await tx
+            .update(payhereCheckouts)
+            .set({ ...base, secondChargeAt: now, secondProviderPaymentId: n.providerPaymentId })
+            .where(eq(payhereCheckouts.id, checkout.id));
+        }
+        await this.recordNotify(tx, tenantId, now, 'payhere.second_charge', n, {
+          kind: checkout.kind,
+          paymentId: checkout.paymentId,
+          firstProviderPaymentId: checkout.providerPaymentId,
+        });
+        return { outcome: 'second_charge', recorded: null };
+      }
+      if (checkout.kind === 'fees' && !this.takesFees(checkout.mode)) {
+        // No money moved: a sandbox success must not become a payment, receipt or unlocked month.
+        await this.recordNotify(tx, tenantId, now, 'payhere.notify_rejected', n, {
+          reason: 'sandbox',
+        });
+        return { outcome: 'ignored', recorded: null };
       }
       const late = checkout.status !== 'pending' || checkout.expiresAt <= now;
       let recorded: RecordedPayment | null = null;
@@ -424,6 +462,63 @@ export class CheckoutsService {
   }
 
   // ----- Helpers -----------------------------------------------------------------------------
+
+  /** Sandbox orders pay fees only where the environment allows it (never in production). */
+  private takesFees(mode: string): boolean {
+    return mode === 'live' || this.config.payhereSandboxFees;
+  }
+
+  /**
+   * Checks the signature with the current credentials, then with the ones they replaced (for
+   * {@link PREVIOUS_CREDENTIALS_MS}). `signedBefore` is set in the second case: only orders older
+   * than the change may use it.
+   */
+  private verify(
+    tenantId: string,
+    payload: PayhereNotify,
+    now: Date,
+  ): Promise<{ verified: VerifiedPaymentNotification | null; signedBefore: Date | null }> {
+    return withTenant(this.db, tenantId, async (tx) => {
+      const fields = signedFields(payload);
+      const merchant = await this.merchant(tx, tenantId);
+      if (!merchant) return { verified: null, signedBefore: null };
+      const verified = await this.provider.verifyNotification({
+        tenantId,
+        merchant: merchant.config,
+        payload: fields,
+      });
+      if (verified) return { verified, signedBefore: null };
+      const [row] = await tx
+        .select()
+        .from(tenantIntegrations)
+        .where(eq(tenantIntegrations.id, merchant.rowId));
+      if (
+        !row?.previousMerchantId ||
+        !row.previousSecretCiphertext ||
+        !row.previousSecretNonce ||
+        !row.previousKeyId ||
+        !row.replacedAt ||
+        now.getTime() - row.replacedAt.getTime() > PREVIOUS_CREDENTIALS_MS
+      )
+        return { verified: null, signedBefore: null };
+      return {
+        verified: await this.provider.verifyNotification({
+          tenantId,
+          merchant: {
+            ...merchant.config,
+            merchantId: row.previousMerchantId,
+            merchantSecret: this.secrets.open(tenantId, {
+              secretCiphertext: row.previousSecretCiphertext,
+              secretNonce: row.previousSecretNonce,
+              keyId: row.previousKeyId,
+            }),
+          },
+          payload: fields,
+        }),
+        signedBefore: row.replacedAt,
+      };
+    });
+  }
 
   /** The tenant's PayHere merchant with its decrypted secret; null when not configured. */
   private async merchant(tx: Tx, tenantId: string): Promise<Merchant | null> {
@@ -554,7 +649,11 @@ export class CheckoutsService {
     tx: Tx,
     tenantId: string,
     now: Date,
-    action: 'payhere.notify' | 'payhere.notify_rejected' | 'payhere.chargeback',
+    action:
+      | 'payhere.notify'
+      | 'payhere.notify_rejected'
+      | 'payhere.chargeback'
+      | 'payhere.second_charge',
     n: VerifiedPaymentNotification,
     extra: Record<string, unknown>,
   ): Promise<void> {
@@ -574,7 +673,11 @@ export class CheckoutsService {
     });
   }
 
-  /** Malformed or forged: audited in its own transaction, logged without the body. */
+  /**
+   * Malformed or forged: logged without the body. The audit trail is append-only and this endpoint
+   * is public, so junk must not grow it: an order id is kept only when it is one of ours, and the
+   * same reason and order is written once per {@link REJECTED_AUDIT_INTERVAL_MS}.
+   */
   private async rejected(
     tenantId: string,
     now: Date,
@@ -582,17 +685,37 @@ export class CheckoutsService {
     orderId: string | null,
   ) {
     this.logger.warn({ tenantId, reason }, 'PayHere notification rejected');
-    await withTenant(this.db, tenantId, (tx) =>
-      this.audit.record(tx, tenantId, {
+    await withTenant(this.db, tenantId, async (tx) => {
+      const [known] = orderId
+        ? await tx
+            .select({ id: payhereCheckouts.id })
+            .from(payhereCheckouts)
+            .where(eq(payhereCheckouts.id, orderId))
+        : [];
+      const entityId = known?.id ?? null;
+      const [recent] = await tx
+        .select({ id: auditLogs.id })
+        .from(auditLogs)
+        .where(
+          and(
+            gte(auditLogs.createdAt, new Date(now.getTime() - REJECTED_AUDIT_INTERVAL_MS)),
+            eq(auditLogs.action, 'payhere.notify_rejected'),
+            sql`${auditLogs.after}->>'reason' = ${reason}`,
+            entityId ? eq(auditLogs.entityId, entityId) : isNull(auditLogs.entityId),
+          ),
+        )
+        .limit(1);
+      if (recent) return;
+      await this.audit.record(tx, tenantId, {
         action: 'payhere.notify_rejected',
         actorId: null,
         actorKind: 'system',
         at: now,
         entity: 'payhere_checkout',
-        entityId: orderId,
+        entityId,
         after: { reason },
-      }),
-    );
+      });
+    });
   }
 }
 

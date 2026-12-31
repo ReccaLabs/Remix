@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { bigint, boolean, check, date, foreignKey, index, jsonb, pgEnum, pgTable, smallint, text, unique, uuid } from 'drizzle-orm/pg-core';
+import { bigint, boolean, check, date, foreignKey, index, jsonb, pgEnum, pgTable, smallint, text, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import type { FeeSettings } from '@remix/types/api';
 import { id, instant, tenantId } from './columns';
 import { classes, enrollments } from './classes';
@@ -66,7 +66,8 @@ export const invoiceLines = pgTable('invoice_lines', {
   createdAt: instant('created_at').notNull().defaultNow(),
 }, (t) => [
   unique('invoice_lines_tenant_id_id_key').on(t.tenantId, t.id),
-  unique('invoice_lines_tenant_enrollment_month_key').on(t.tenantId, t.enrollmentId, t.month),
+  // One LIVE line per enrolment and month: a voided one stays as history and never blocks billing.
+  uniqueIndex('invoice_lines_tenant_enrollment_month_live_key').on(t.tenantId, t.enrollmentId, t.month).where(sql`${t.voidedAt} is null`),
   index('invoice_lines_tenant_invoice_idx').on(t.tenantId, t.invoiceId),
   foreignKey({ name: 'invoice_lines_invoice_fk', columns: [t.tenantId, t.invoiceId, t.month], foreignColumns: [invoices.tenantId, invoices.id, invoices.month] }),
   foreignKey({ name: 'invoice_lines_enrollment_fk', columns: [t.tenantId, t.enrollmentId], foreignColumns: [enrollments.tenantId, enrollments.id] }),

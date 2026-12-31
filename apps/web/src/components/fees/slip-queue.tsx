@@ -11,7 +11,7 @@ import { createBrowserApi } from '@/lib/browser-api';
 
 const REASONS = ['amount', 'unclear', 'used', 'account'] as const;
 type Reason = (typeof REASONS)[number];
-type QueueFailure = 'load' | 'conflict' | 'duplicate' | 'paid' | 'network';
+type QueueFailure = 'load' | 'conflict' | 'duplicate' | 'low' | 'paid' | 'network';
 type Notice = 'approved' | 'rejected';
 
 /** Keys only act outside form fields, without modifiers, and never while the reason dialog is open. */
@@ -34,6 +34,7 @@ export function SlipQueue({ initial }: { initial: Slip[] }) {
   const [items, setItems] = useState(initial);
   const [index, setIndex] = useState(0);
   const [confirmDuplicate, setConfirmDuplicate] = useState(false);
+  const [confirmLow, setConfirmLow] = useState(false);
   const [rejecting, setRejecting] = useState(false);
   const [reason, setReason] = useState<Reason>('amount');
   const [note, setNote] = useState('');
@@ -55,7 +56,7 @@ export function SlipQueue({ initial }: { initial: Slip[] }) {
 
   /** Drop the reviewed slip; the next one slides into the same position (auto-advance). */
   const advance = useCallback((id: string) => {
-    setConfirmDuplicate(false);
+    setConfirmDuplicate(false); setConfirmLow(false);
     setItems((prev) => {
       const next = prev.filter((s) => s.id !== id);
       if (next.length === 0) void reload();
@@ -66,9 +67,11 @@ export function SlipQueue({ initial }: { initial: Slip[] }) {
   const approve = useCallback(async () => {
     if (!current || inFlight.current) return;
     if (current.duplicateOf && !confirmDuplicate) { setFailure('duplicate'); return; }
+    const low = current.amountCents < current.expectedCents;
+    if (low && !confirmLow) { setFailure('low'); return; }
     inFlight.current = true; setBusy(true); setFailure(null); setNotice(null);
     try {
-      await createBrowserApi().api.call('approveSlip', { confirmDuplicate: Boolean(current.duplicateOf) && confirmDuplicate }, { params: { id: current.id } });
+      await createBrowserApi().api.call('approveSlip', { confirmDuplicate: Boolean(current.duplicateOf) && confirmDuplicate, confirmLowAmount: low }, { params: { id: current.id } });
       setNotice('approved');
       advance(current.id);
     } catch (err) {
@@ -77,7 +80,7 @@ export function SlipQueue({ initial }: { initial: Slip[] }) {
       else if (code === 'CONFLICT' || code === 'NOT_FOUND') { setFailure('conflict'); advance(current.id); }
       else setFailure('network');
     } finally { inFlight.current = false; setBusy(false); }
-  }, [advance, confirmDuplicate, current]);
+  }, [advance, confirmDuplicate, confirmLow, current]);
 
   async function reject(e: FormEvent) {
     e.preventDefault();
@@ -98,7 +101,7 @@ export function SlipQueue({ initial }: { initial: Slip[] }) {
 
   const skip = useCallback(() => {
     if (items.length < 2) return;
-    setFailure(null); setNotice(null); setConfirmDuplicate(false);
+    setFailure(null); setNotice(null); setConfirmDuplicate(false); setConfirmLow(false);
     setIndex((i) => (Math.min(i, items.length - 1) + 1) % items.length);
   }, [items.length]);
 
@@ -123,14 +126,15 @@ export function SlipQueue({ initial }: { initial: Slip[] }) {
   }
 
   const position = Math.min(index, items.length - 1);
-  const mismatch = current.amountCents !== current.expectedCents;
+  const low = current.amountCents < current.expectedCents;
+  const mismatch = current.amountCents > current.expectedCents;
   const dateTime = (iso: string) => format.dateTime(new Date(iso), { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Colombo' });
 
   return <div className="grid items-start gap-5 lg:grid-cols-[18rem_minmax(0,1fr)]">
     <section aria-label={t('queueList')} className="hidden overflow-hidden rounded-lg border border-line bg-surface lg:block">
       <h2 className="m-0 flex justify-between border-b border-line px-4 py-3 text-base font-semibold"><span>{t('queueCount', { count: items.length })}</span><span className="text-sm font-normal text-muted">{t('oldestFirst')}</span></h2>
       <ol className="m-0 list-none divide-y divide-line p-0">{items.map((s, i) => <li key={s.id}>
-        <button type="button" aria-current={i === position ? 'true' : undefined} onClick={() => { setIndex(i); setFailure(null); setConfirmDuplicate(false); }} className={`flex min-h-11 w-full flex-col gap-0.5 px-4 py-2 text-left ${i === position ? 'bg-brand-soft' : ''}`}>
+        <button type="button" aria-current={i === position ? 'true' : undefined} onClick={() => { setIndex(i); setFailure(null); setConfirmDuplicate(false); setConfirmLow(false); }} className={`flex min-h-11 w-full flex-col gap-0.5 px-4 py-2 text-left ${i === position ? 'bg-brand-soft' : ''}`}>
           <span className="flex justify-between gap-2 font-medium"><span className="truncate">{s.studentName}</span><span className="tabular-nums">{formatLKR(s.amountCents, { exact: true })}</span></span>
           <span className="truncate text-sm text-muted">{s.lines.map((l) => l.className).join(' + ')} · {dateTime(s.submittedAt)}</span>
         </button>
@@ -156,6 +160,10 @@ export function SlipQueue({ initial }: { initial: Slip[] }) {
         <div className="col-span-2"><dt className="text-muted">{t('sent')}</dt><dd className="m-0">{dateTime(current.submittedAt)}</dd></div>
       </dl>
       {mismatch ? <p className="m-0 text-sm"><StatusBadge tone="warning">{t('written')}</StatusBadge> {t('mismatch')}</p> : null}
+      {low ? <div className="flex flex-col gap-2">
+        <p className="m-0 text-sm"><StatusBadge tone="danger">{t('written')}</StatusBadge> {t('low', { written: formatLKR(current.amountCents, { exact: true }), short: formatLKR(current.expectedCents - current.amountCents, { exact: true }) })}</p>
+        <Checkbox checked={confirmLow} disabled={busy} label={t('confirmLowAmount')} onChange={(e) => setConfirmLow(e.target.checked)} />
+      </div> : null}
       {current.duplicateOf ? <div className="flex flex-col gap-2">
         <p className="m-0 text-sm"><StatusBadge tone="danger">{t('slipReference')}</StatusBadge> {t('duplicate', { name: current.duplicateOf.studentName, date: format.dateTime(new Date(current.duplicateOf.approvedAt), { day: 'numeric', month: 'short', year: 'numeric' }) })}</p>
         <Checkbox checked={confirmDuplicate} disabled={busy} label={t('confirmDuplicate')} onChange={(e) => setConfirmDuplicate(e.target.checked)} />

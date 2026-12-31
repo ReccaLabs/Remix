@@ -86,7 +86,10 @@ export async function createDbTestApp(env: Record<string, string> = {}): Promise
     bufferLogs: true,
   });
   configureApp(app, config);
-  await app.init();
+  // One listener on loopback for the whole file. Supertest would otherwise open a wildcard server
+  // per request, and macOS may give it a port another program holds on 127.0.0.1: that program
+  // then answers the test.
+  await app.listen(0, '127.0.0.1');
   const importRunner = app.get(ImportRunner);
   // Wallet-billed SMS report back to the wallet exactly like the worker process does.
   processors.sms = createSmsProcessor(sms, app.get(SMS_BILLING));

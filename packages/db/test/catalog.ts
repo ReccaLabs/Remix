@@ -29,7 +29,7 @@ export const ALLOW = {
   /** SECURITY DEFINER functions (each returns only tenantPublicSchema fields). */
   securityDefiner: {
     invoice_job_tenants:
-      'ADR 0012 cron fan-out: active/trial tenant UUIDs only, no tenant data; actual jobs use withTenant.',
+      'ADR 0012 cron fan-out: active/trial/past_due tenant UUIDs only, no tenant data; actual jobs use withTenant.',
     resolve_tenant_by_slug: 'TEN-01 host → tenant before a tenant context exists.',
     resolve_tenant_by_domain: 'TEN-01 verified custom domain → tenant.',
   },
@@ -60,7 +60,17 @@ export const LEDGER_UPDATE_COLUMNS: Readonly<Record<string, readonly string[]>> 
     'receipt_footer',
     'receipt_sms_enabled',
   ],
-  tenant_integrations: ['config', 'secret_ciphertext', 'secret_nonce', 'key_id'],
+  tenant_integrations: [
+    'config',
+    'secret_ciphertext',
+    'secret_nonce',
+    'key_id',
+    'previous_merchant_id',
+    'previous_secret_ciphertext',
+    'previous_secret_nonce',
+    'previous_key_id',
+    'replaced_at',
+  ],
   invoices: ['paid_cents', 'status'],
   invoice_lines: ['void_reason', 'voided_at'],
   payments: [],
@@ -85,6 +95,8 @@ export const LEDGER_UPDATE_COLUMNS: Readonly<Record<string, readonly string[]>> 
     'notified_at',
     'payment_id',
     'provider_payment_id',
+    'second_charge_at',
+    'second_provider_payment_id',
     'status',
     'status_code',
   ],

@@ -23,6 +23,7 @@ export type AuditAction =
   | 'payhere.notify'
   | 'payhere.notify_rejected'
   | 'payhere.chargeback'
+  | 'payhere.second_charge'
   | 'auth.login.succeeded'
   | 'auth.login.failed'
   | 'auth.login.temporary_password'

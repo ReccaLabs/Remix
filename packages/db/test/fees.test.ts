@@ -36,6 +36,16 @@ describe('ADR 0008 database enforcement', () => {
       throw new Rollback();
     }));
   });
+  it('allows one live line per enrolment and month; voided ones stay as history', async () => {
+    await rolledBack(withTenant(db.app, a.tenantId, async tx => {
+      const copy = () => tx.transaction(sp => sp.execute(sql`insert into invoice_lines (tenant_id, invoice_id, enrollment_id, class_id, month, amount_cents)
+        select tenant_id, invoice_id, enrollment_id, class_id, month, amount_cents from invoice_lines where id = ${a.lineId}::uuid`));
+      await expectPgError(copy(), '23505');
+      await tx.execute(sql`update invoice_lines set voided_at = now(), void_reason = 'Test' where id = ${a.lineId}::uuid`);
+      await copy();
+      throw new Rollback();
+    }));
+  });
   it('the catalog detects an unforced ledger table', async () => {
     await rolledBack(db.owner.transaction(async tx => {
       await tx.execute(sql`alter table payments no force row level security`);

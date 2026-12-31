@@ -79,10 +79,13 @@ export async function assertLedgerInvariants(db: Db, t: DbTestApp, tenant: Tenan
       }
     }
   });
-  // canAccess agrees with "sum(allocations) >= amount and not voided" for every line.
+  // canAccess agrees with "a live line of that class and month has sum(allocations) >= amount". A
+  // re-opened enrolment keeps its voided line next to the live one, so look at the whole month.
   const fees = feesOf(t);
-  for (const l of await lines(db, tenantId)) {
-    const expected = !l.voided && l.paid >= l.amount_cents;
+  const all = await lines(db, tenantId);
+  for (const l of all) {
+    const expected = all.some((o) => o.student_id === l.student_id && o.class_id === l.class_id && o.month === l.month
+      && !o.voided && o.paid >= o.amount_cents);
     const actual = await fees.canAccess(tenantId, l.student_id, l.class_id, l.month);
     if (actual !== expected) throw new Error(`canAccess(${l.id}) = ${actual}, expected ${expected}`);
   }

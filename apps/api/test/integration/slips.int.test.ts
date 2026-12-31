@@ -299,9 +299,12 @@ describe('bank slips FEE-05/06, real Postgres RLS', () => {
     it('approves once: a slip payment for the expected amount with a receipt, even when clicked twice at once', async () => {
       const me = await learner(tenant, 'Approve class');
       const id = await queued(me, { amountCents: 480_000, reference: 'ap 777' });
+      // The slip shows less than the open balance: refused until the cashier confirms.
+      expectProblem(await staff.cashier.api.post(`/api/v1/admin/slips/${id}/approve`, {}), 409, 'CONFLICT');
+      expect(await slipCount(tenant.id, sql`id = ${id}::uuid and status = 'submitted'`)).toBe(1);
       const [one, two] = await Promise.all([
-        staff.cashier.api.post(`/api/v1/admin/slips/${id}/approve`, {}),
-        staff.admin.api.post(`/api/v1/admin/slips/${id}/approve`, {}),
+        staff.cashier.api.post(`/api/v1/admin/slips/${id}/approve`, { confirmLowAmount: true }),
+        staff.admin.api.post(`/api/v1/admin/slips/${id}/approve`, { confirmLowAmount: true }),
       ]);
       expect([one.status, two.status]).toEqual([200, 200]);
       const slip = slipSchema.parse(one.body);
@@ -323,11 +326,12 @@ describe('bank slips FEE-05/06, real Postgres RLS', () => {
       expect(fees.slips[0]?.status).toBe('approved');
       expect(fees.payments[0]).toMatchObject({ method: 'slip', amountCents: 500_000 });
       expect(await scalar<number>(db, tenant.id, sql`select count(*)::int as v from audit_logs where action = 'slip.approve' and entity_id = ${id}::uuid`)).toBe(1);
+      expect(await scalar(db, tenant.id, sql`select after as v from audit_logs where action = 'slip.approve' and entity_id = ${id}::uuid`)).toMatchObject({ confirmLowAmount: true });
       expectProblem(await staff.cashier.api.post(`/api/v1/admin/slips/${id}/reject`, { reason: 'Too late now' }), 409, 'CONFLICT');
       await assertLedgerInvariants(db, t, tenant);
     });
 
-    it('flags a reused reference and amount, and approves it only with an audited confirmation', async () => {
+    it('flags a reused reference, and approves it only with an audited confirmation', async () => {
       const a = await learner(tenant, 'Dup A');
       const b = await learner(tenant, 'Dup B');
       const first = await queued(a, { lineIds: a.lineIds.slice(0, 1), amountCents: 250_000, reference: 'dup 4242' });
@@ -343,6 +347,14 @@ describe('bank slips FEE-05/06, real Postgres RLS', () => {
         db, tenant.id, sql`select after as v from audit_logs where action = 'slip.approve' and entity_id = ${second}::uuid`,
       );
       expect(audit).toMatchObject({ confirmDuplicate: true, duplicateOf: first });
+      // Another amount or punctuation does not hide the reuse, on the slip or in the list.
+      const c = await learner(tenant, 'Dup C');
+      const third = await queued(c, { lineIds: c.lineIds.slice(0, 1), amountCents: 250_001, reference: 'dup-42/42' });
+      expect((await staff.cashier.api.get(`/api/v1/admin/slips/${third}`)).body.duplicateOf).not.toBeNull();
+      const queue = listSlipsResponseSchema.parse((await staff.cashier.api.get('/api/v1/admin/slips?pageSize=100')).body);
+      expect(queue.items.find((s) => s.id === third)?.duplicateOf).not.toBeNull();
+      expectProblem(await staff.cashier.api.post(`/api/v1/admin/slips/${third}/approve`, {}), 409, 'CONFLICT');
+      expect((await staff.cashier.api.post(`/api/v1/admin/slips/${third}/reject`, { reason: 'Reused slip' })).status).toBe(200);
       // The student never sees another student's name.
       const mine = await submit(b, { lineIds: b.lineIds.slice(1), amountCents: 250_000, reference: 'dup 4242' });
       expect(mine.body.duplicateOf).toBeNull();
@@ -406,6 +418,41 @@ describe('bank slips FEE-05/06, real Postgres RLS', () => {
       const fees = myFeesResponseSchema.parse((await me.api.get('/api/v1/me/fees')).body);
       expect(fees.slips[0]).toMatchObject({ status: 'rejected', rejectReason: 'Unreadable file' });
       expect(await runner.cleanup(other.id)).toMatchObject({ deleted: 0, rejected: 0 });
+    });
+  });
+
+  describe('media clean-up after a retry or a late PUT (ADR 0009)', () => {
+    const job = (uploadId: string) =>
+      t.jobs.jobs.find((j) => j.queue === 'media' && (j.payload as { uploadId?: string }).uploadId === uploadId);
+
+    it('runs a failed photo job again, but leaves a waiting one alone', async () => {
+      const tn = await f.tenant();
+      await withTenant(db, tn.id, (tx) =>
+        tx.execute(sql`insert into tenant_settings (tenant_id, bank_details) values (${tn.id}::uuid, ${JSON.stringify(BANK)}::jsonb)
+          on conflict (tenant_id) do update set bank_details = excluded.bank_details`),
+      );
+      const me = await learner(tn, 'Outage class');
+      const uploadId = await upload(me, await photo());
+      const res = await me.api.post('/api/v1/me/slips', { uploadId, lineIds: me.lineIds, amountCents: 500_000, reference: 'OUTAGE 1', slipDate: '2026-10-14' });
+      expect(res.status).toBe(200);
+      const runner = t.app.get(MediaJobRunner);
+      t.clock.advance(60 * 60 * 1000);
+      const waiting = job(uploadId);
+      await runner.cleanup(tn.id, t.jobs);
+      expect(job(uploadId)).toBe(waiting);
+      waiting!.status = 'failed';
+      expect((await runner.cleanup(tn.id, t.jobs)).requeued).toBe(1);
+      await t.jobs.drain();
+      expect(job(uploadId)?.status).toBe('completed');
+      expect(await slipCount(tn.id, sql`status = 'submitted'`)).toBe(1);
+
+      // The presigned PUT was used again after processing: the raw photo must not stay.
+      const original = await scalar<string>(db, tn.id, sql`select object_key as v from uploads where id = ${uploadId}::uuid`);
+      const processed = await scalar<string>(db, tn.id, sql`select processed_key as v from uploads where id = ${uploadId}::uuid`);
+      storage.put(tn.id, original.slice(tn.id.length + 1), await photo(), 'image/jpeg');
+      await runner.cleanup(tn.id, t.jobs);
+      expect(storage.objects.has(original)).toBe(false);
+      expect(storage.objects.has(processed)).toBe(true);
     });
   });
 

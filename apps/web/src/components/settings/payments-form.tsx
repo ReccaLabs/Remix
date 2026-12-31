@@ -1,5 +1,5 @@
 'use client';
-import { Button, Checkbox, Field, Input, useToast } from '@remix/ui';
+import { Button, Checkbox, Field, Input, StatusBadge, useToast } from '@remix/ui';
 import { updatePayhereSettingsSchema, type PayhereSettings } from '@remix/types/api';
 import { CreditCard } from 'lucide-react';
 import { useRouter } from 'next/navigation';
@@ -107,6 +107,12 @@ export function PaymentsForm({ initial }: { initial: PayhereSettings }) {
         checked={enabled}
         onChange={(event) => setEnabled(event.target.checked)}
       />
+      {enabled && mode === 'sandbox' ? (
+        <p className="m-0 text-sm">
+          <StatusBadge tone="warning">{t('sandbox')}</StatusBadge>{' '}
+          {t(settings.sandboxFeesAllowed ? 'sandboxWarning' : 'sandboxBlocked')}
+        </p>
+      ) : null}
       <p className="m-0 text-sm text-muted">
         {settings.lastTest
           ? t('lastTest', {

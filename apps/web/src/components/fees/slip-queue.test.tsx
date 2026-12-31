@@ -55,7 +55,7 @@ describe('bank slip queue 11a/11b (FEE-06)', () => {
     expect(screen.getByText('Slip 1 of 2')).toBeInTheDocument();
     expect(screen.getByText('LKR 5,000.00', { selector: 'dd' })).toBeInTheDocument();
     expect(screen.getByText('LKR 4,500.00', { selector: 'dd' })).toBeInTheDocument();
-    expect(screen.getByText(/Approve pays the expected amount/)).toBeInTheDocument();
+    expect(screen.getByText(/which is LKR 500.00 less than expected/)).toBeInTheDocument();
     expect(screen.getByText('Reference not used before')).toBeInTheDocument();
     await expectNoAxeViolations(container);
   });
@@ -68,7 +68,7 @@ describe('bank slip queue 11a/11b (FEE-06)', () => {
     expect(await screen.findByText('Approved. Receipt created.')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: /Sample Student 2/ })).toBeInTheDocument();
     expect(http.posts()[0]?.[0]).toBe(`/api/v1/admin/slips/${slip(1).id}/approve`);
-    expect(JSON.parse(String(http.posts()[0]?.[1]))).toEqual({ confirmDuplicate: false });
+    expect(JSON.parse(String(http.posts()[0]?.[1]))).toEqual({ confirmDuplicate: false, confirmLowAmount: false });
 
     await userEvent.keyboard('s');
     expect(screen.getByRole('heading', { name: /Sample Student 3/ })).toBeInTheDocument();
@@ -97,7 +97,25 @@ describe('bank slip queue 11a/11b (FEE-06)', () => {
     await userEvent.click(screen.getByRole('checkbox', { name: /approve although the reference was used before/ }));
     await userEvent.click(screen.getByRole('button', { name: /Approve/ }));
     await waitFor(() => expect(http.posts()).toHaveLength(1));
-    expect(JSON.parse(String(http.posts()[0]?.[1]))).toEqual({ confirmDuplicate: true });
+    expect(JSON.parse(String(http.posts()[0]?.[1]))).toEqual({ confirmDuplicate: true, confirmLowAmount: false });
+  });
+
+  it('requires a confirmation when the slip shows less than expected, but not when it shows more', async () => {
+    const http = api();
+    wrap(<SlipQueue initial={[slip(1, { amountCents: 100 }), slip(2, { amountCents: 600000 })]} />);
+    await userEvent.keyboard('a');
+    expect(await screen.findByRole('alert')).toHaveTextContent('less than expected');
+    expect(http.posts()).toHaveLength(0);
+    await userEvent.click(screen.getByRole('checkbox', { name: /approve although the slip shows less/ }));
+    await userEvent.click(screen.getByRole('button', { name: /Approve/ }));
+    await waitFor(() => expect(http.posts()).toHaveLength(1));
+    expect(JSON.parse(String(http.posts()[0]?.[1]))).toEqual({ confirmDuplicate: false, confirmLowAmount: true });
+    // The next slip shows more: only a note, and the earlier tick is not carried over.
+    expect(screen.getByText(/Approve pays the expected amount/)).toBeInTheDocument();
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+    await userEvent.keyboard('a');
+    await waitFor(() => expect(http.posts()).toHaveLength(2));
+    expect(JSON.parse(String(http.posts()[1]?.[1]))).toEqual({ confirmDuplicate: false, confirmLowAmount: false });
   });
 
   it('moves past a slip that changed meanwhile and shows the empty queue', async () => {

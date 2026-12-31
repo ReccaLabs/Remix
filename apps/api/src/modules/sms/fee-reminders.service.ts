@@ -254,8 +254,9 @@ export class FeeRemindersService {
       const [row] = await tx.select().from(schema.tenantSettings);
       return row;
     });
-    if (!settings?.remindersEnabled) return result;
+    // Also for tenants without automatic reminders: receipt and slip SMS are debited too.
     await this.wallet.refundStalePending(tenantId);
+    if (!settings?.remindersEnabled) return result;
 
     const now = this.clock.now();
     const plan = [

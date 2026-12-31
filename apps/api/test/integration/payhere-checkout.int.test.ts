@@ -10,6 +10,7 @@ import {
   type StaffRole,
 } from '@remix/types/api';
 import { checkoutHash, notifySignature } from '../../src/integrations/payment/payhere.provider';
+import { APP_CONFIG, type AppConfig } from '../../src/config/config';
 import { expectProblem } from '../fixtures/problem';
 import { createDbTestApp, Factory, ownerDb, type DbTestApp, type TenantFixture, type UserFixture } from './support/db-app';
 import { assertLedgerInvariants, feesOf, lines, scalar } from './support/fees';
@@ -258,7 +259,8 @@ describe('PayHere card payments FEE-03/04 + SET-02 test, real Postgres RLS', () 
     it('rejects bad signatures, foreign merchants and malformed bodies with a generic answer', async () => {
       const me = await learner(tenant, 'Forgery class');
       const { checkoutId } = await checkout(me);
-      const before = (await f.audits(tenant, 'payhere.notify_rejected')).length;
+      const rejected = async () => (await f.audits(tenant, 'payhere.notify_rejected')).map((a) => [a.entityId, (a.after as { reason: string }).reason]);
+      const before = (await rejected()).length;
       const forged = await notify(tenant, checkoutId, '5000.00', '2', { secret: 'guessed-secret' }).send();
       const problem = expectProblem(forged, 403, 'FORBIDDEN');
       expect(problem.title).toBe('Notification rejected');
@@ -285,7 +287,19 @@ describe('PayHere card payments FEE-03/04 + SET-02 test, real Postgres RLS', () 
       expectProblem(json, 415, 'VALIDATION_FAILED');
       expect(await cardPayments(tenant, sql`student_id = ${me.student.id}::uuid`)).toBe(0);
       expect((await checkoutRow(tenant, checkoutId)).status).toBe('pending');
-      expect((await f.audits(tenant, 'payhere.notify_rejected')).length).toBeGreaterThanOrEqual(before + 5);
+      // Anyone can send these: one audit row per reason and order, and never an id that is not ours.
+      const once = await rejected();
+      expect(once).toHaveLength(before + 2);
+      expect(once).toEqual(expect.arrayContaining([[checkoutId, 'signature'], [null, 'malformed']]));
+      for (let i = 0; i < 5; i += 1) {
+        await notify(tenant, checkoutId, '5000.00', '2', { secret: 'guessed-secret' }).send();
+        await notify(tenant, randomUUID(), '5000.00', '2', { secret: 'guessed-secret' }).send();
+      }
+      expect(await rejected()).toHaveLength(before + 3);
+      expect((await rejected()).filter(([id, reason]) => id === null && reason === 'signature')).toHaveLength(1);
+      t.clock.advance(11 * 60 * 1000);
+      await notify(tenant, checkoutId, '5000.00', '2', { secret: 'guessed-secret' }).send();
+      expect(await rejected()).toHaveLength(before + 4);
       expect(t.logs.text).not.toContain(SECRET);
     });
 
@@ -347,6 +361,96 @@ describe('PayHere card payments FEE-03/04 + SET-02 test, real Postgres RLS', () 
       expect(await cardPayments(tenant, sql`student_id = ${me.student.id}::uuid`)).toBe(2);
       expect(await cardPayments(tenant, sql`student_id = ${me.student.id}::uuid and needs_refund and unallocated_cents = 500000`)).toBe(1);
       await assertLedgerInvariants(db, t, tenant);
+    });
+
+    it('flags a second charge of one order for a refund, and never credits it', async () => {
+      const me = await learner(tenant, 'Charged twice class');
+      const { checkoutId } = await checkout(me);
+      const mine = sql`student_id = ${me.student.id}::uuid`;
+      const first = notify(tenant, checkoutId, '5000.00', '2');
+      expect((await first.send()).status).toBe(200);
+      const paymentId = (await checkoutRow(tenant, checkoutId)).payment_id;
+      const shown = async () => (await staff.cashier.api.get(`/api/v1/admin/payments/${paymentId}`)).body as { cardIssue: string | null };
+      const listed = async () => {
+        const res = await staff.cashier.api.get('/api/v1/admin/payments?needsRefund=true&pageSize=100');
+        expect(res.status, res.text).toBe(200);
+        return (res.body.items as { id: string }[]).some((p) => p.id === paymentId);
+      };
+      // The same notification again is a replay, not a second charge.
+      expect((await first.send()).status).toBe(200);
+      expect((await shown()).cardIssue).toBeNull();
+      expect(await listed()).toBe(false);
+
+      const second = notify(tenant, checkoutId, '5000.00', '2');
+      expect((await second.send()).status).toBe(200);
+      expect((await second.send()).status).toBe(200);
+      expect(await cardPayments(tenant, mine)).toBe(1);
+      expect((await f.audits(tenant, 'payhere.second_charge')).filter((x) => x.entityId === checkoutId)).toHaveLength(1);
+      expect((await shown()).cardIssue).toBe('charged_twice');
+      expect(await listed()).toBe(true);
+      // The student's own list never carries the staff-only flag.
+      const fees = await me.api.get('/api/v1/me/fees');
+      expect(fees.body.payments).toHaveLength(1);
+      expect(fees.body.payments[0]).not.toHaveProperty('cardIssue');
+
+      // A chargeback is the more urgent of the two; a reversal settles both.
+      expect((await notify(tenant, checkoutId, '5000.00', '-3').send()).status).toBe(200);
+      expect((await shown()).cardIssue).toBe('chargeback');
+      expect((await staff.owner.api.post(`/api/v1/admin/payments/${paymentId}/reverse`, { reason: 'Refunded at PayHere' })).status).toBe(200);
+      expect((await shown()).cardIssue).toBeNull();
+      expect(await listed()).toBe(false);
+      await assertLedgerInvariants(db, t, tenant);
+    });
+
+    it('never lets a sandbox order pay fees where sandbox is off (production)', async () => {
+      const me = await learner(tenant, 'Sandbox off class');
+      const { checkoutId } = await checkout(me);
+      const config = t.app.get<AppConfig>(APP_CONFIG);
+      config.payhereSandboxFees = false;
+      try {
+        expect((await me.api.get('/api/v1/me/fees')).body.cardEnabled).toBe(false);
+        expectProblem(await me.api.post(CHECKOUT, { lineIds: me.lineIds }), 409, 'PAYMENT_PROVIDER_UNAVAILABLE');
+        // An order made before the switch, correctly signed.
+        expect((await notify(tenant, checkoutId, '5000.00', '2').send()).status).toBe(200);
+        expect(await cardPayments(tenant, sql`student_id = ${me.student.id}::uuid`)).toBe(0);
+        expect((await checkoutRow(tenant, checkoutId)).status).toBe('pending');
+        const audit = (await f.audits(tenant, 'payhere.notify_rejected')).find((a) => a.entityId === checkoutId);
+        expect(audit?.after).toMatchObject({ reason: 'sandbox' });
+      } finally {
+        config.payhereSandboxFees = true;
+      }
+    });
+
+    it('accepts replaced credentials for one day, and only for orders signed before the change', async () => {
+      const tn = await f.tenant();
+      const owner = (await staffByRole(t, f, tn, ['owner'])).owner.api;
+      const settings = (body: object) => owner.patch('/api/v1/admin/settings/payhere', body);
+      expect((await settings({ mode: 'sandbox', enabled: true, merchantId: MERCHANT, merchantSecret: SECRET })).status).toBe(200);
+      const early = await learner(tn, 'Before change');
+      const slow = await learner(tn, 'Slow notify');
+      const [order, slowOrder] = [await checkout(early), await checkout(slow)];
+      t.clock.advance(1000);
+      expect((await settings({ merchantId: OTHER_MERCHANT, merchantSecret: OTHER_SECRET })).status).toBe(200);
+      t.clock.advance(1000);
+      const late = await learner(tn, 'After change');
+      const newOrder = await checkout(late);
+      const paidBy = (who: Learner) => cardPayments(tn, sql`student_id = ${who.student.id}::uuid`);
+      const withNew = { secret: OTHER_SECRET, fields: { merchant_id: OTHER_MERCHANT } };
+
+      expect((await notify(tn, order.checkoutId, '5000.00', '2').send()).status).toBe(200);
+      expect(await paidBy(early)).toBe(1);
+      // The old secret may have leaked: it must not pay an order made after the change.
+      expect((await notify(tn, newOrder.checkoutId, '5000.00', '2').send()).status).toBe(200);
+      expect(await paidBy(late)).toBe(0);
+      // Nor does it work together with the new merchant id.
+      expectProblem(await notify(tn, newOrder.checkoutId, '5000.00', '2', { fields: { merchant_id: OTHER_MERCHANT } }).send(), 403, 'FORBIDDEN');
+      expect((await notify(tn, newOrder.checkoutId, '5000.00', '2', withNew).send()).status).toBe(200);
+      expect(await paidBy(late)).toBe(1);
+
+      t.clock.advance(24 * 60 * 60 * 1000 + 1000);
+      expectProblem(await notify(tn, slowOrder.checkoutId, '5000.00', '2').send(), 403, 'FORBIDDEN');
+      expect(await paidBy(slow)).toBe(0);
+      expect(t.logs.text).not.toContain(SECRET);
     });
 
     it('isolates tenants: another tenant’s order at this slug is unknown, its secret is invalid here', async () => {

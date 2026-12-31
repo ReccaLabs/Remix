@@ -743,6 +743,13 @@ describe('fee ledger engine (FEE-01, FEE-11) against Postgres', () => {
       expect(await count(w.tenant.id, 'invoices')).toBe(3);
     });
 
+    it('a past_due tenant is still billed: its students keep the product', async () => {
+      const pastDue = await f.tenant('past_due');
+      const p = processorFor();
+      await p.run({ kind: 'monthly_tick', tenantId: TICK }, {} as never);
+      expect(p.added.some((a) => a.tenantId === pastDue.id)).toBe(true);
+    });
+
     it('a suspended tenant is not billed by the tick', async () => {
       const suspended = await f.tenant('suspended');
       const p = processorFor();

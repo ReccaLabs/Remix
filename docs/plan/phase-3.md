@@ -29,7 +29,7 @@ Codex (`gpt-6.1-sol`) wrote tracks 3-A…3-C2. From 3-D on (9 Oct 2026) Claude a
 - [ ] Ledger property tests: random payments/reversals never produce a paid line without allocations ≥ amount
 - [x] Monthly invoice-generation service idempotent; 50 tenants × 2,000 students < 5 min locally: 67.5 s first pass, 11.9 s full rerun, zero new lines ([28 Oct evidence](reports/p3-invoice-scale-2026-10-28.md)); BullMQ scheduling overhead not included
 - [ ] Cashier: ≥ 3 slips/minute keyboard-only; cash counter < 30 s per student
-- [ ] Two-reviewer security review of PayHere notify + slip flows
+- [x] Two-reviewer security review of PayHere notify + slip flows: done 31 Dec by two independent Claude reviewers, findings fixed ([report](reports/p3-s-security-review.md)). A human reviewer is still advised before real money
 
 ## Status
 
@@ -46,7 +46,7 @@ Paused 5 Oct 2026 (Claude/Codex weekly limits), resumed 9 Oct with Claude agents
 | 3-F SMS | merged #58 (+ #61 fixes) |
 | 3-E PayHere | merged #62 |
 | 3-G Fees UI + journeys | UI merged #63; missing J-02 / J-03 SMS coverage completed and verified locally 19 Oct ([report](reports/p3-g-payment-journeys-closeout.md)); follow-up changes uncommitted |
-| 3-S Security review | waiting |
+| 3-S Security review | reviewed and fixed 31 Dec ([report](reports/p3-s-security-review.md)); not committed yet |
 
 **19 Oct closeout:** J-02 now has desktop/mobile browser coverage using an intercepted external
 gateway and test-signed notifications to the real API; J-03 verifies actual mock SMS delivery,
@@ -59,3 +59,8 @@ projections, and a complete idempotent rerun. Docker recovered after the owner m
 The 50-tenant × 2,000-student benchmark passed: 67.5 s initial generation and 11.9 s replay
 with no new lines ([report](reports/p3-invoice-scale-2026-10-28.md)). Real PayHere sandbox,
 cashier throughput and independent security review gates remain open.
+
+**31 Dec security review (3-S):** two independent reviews found no cross-tenant access and no
+signature bypass, but found ways to unlock a month without paying and to lose track of real
+money. All serious findings are fixed with tests (migrations 0023–0024). Still open: a real
+PayHere sandbox payment, cashier throughput evidence and the follow-ups in the report.

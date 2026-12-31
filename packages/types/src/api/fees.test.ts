@@ -9,6 +9,7 @@ import {
   manualPaymentSchema,
   payhereNotifySchema,
   SLIP_MAX_BYTES,
+  slipReferenceKey,
   slipUploadRequestSchema,
   SMS_SEGMENT_PRICE_CENTS,
   smsSegments,
@@ -43,6 +44,21 @@ describe('money permissions (ADR 0008)', () => {
       expect(can([role], 'fees.read')).toBe(false);
       expect(can([role], 'fees.collect')).toBe(false);
     }
+  });
+});
+
+describe('slip references', () => {
+  it('compares letters and digits only, so punctuation and case never hide a reused slip', () => {
+    for (const same of ['BOC-123/45', 'boc 12345', 'Boc.12345', '#BOC12345'])
+      expect(slipReferenceKey(same)).toBe('BOC12345');
+    expect(slipReferenceKey('BOC 12346')).not.toBe('BOC12345');
+  });
+
+  it('needs at least three letters or digits', () => {
+    const body = { uploadId: ID, lineIds: [ID], amountCents: 100, slipDate: '2026-10-14' };
+    for (const reference of ['---', '- 1 -', '......'])
+      expect(submitSlipSchema.safeParse({ ...body, reference }).success).toBe(false);
+    expect(submitSlipSchema.safeParse({ ...body, reference: 'A-1/2' }).success).toBe(true);
   });
 });
 

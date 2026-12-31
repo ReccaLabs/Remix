@@ -135,7 +135,8 @@ export async function reversePayment(tx: Tx, paymentId: string, reason: string, 
     idempotencyKey: `reversal:${paymentId}`, reversesPaymentId: paymentId }).returning();
   if (!payment) throw new Error('Reversal not inserted');
   if (allocations.length) await tx.insert(paymentAllocations).values(allocations.map(a => ({ tenantId, paymentId: payment.id, invoiceLineId: a.invoiceLineId, amountCents: -a.amountCents })));
-  await tx.update(receipts).set({ reversedAt: now }).where(eq(receipts.paymentId, paymentId));
+  // The stored PDF still looks valid: drop it, so the next download renders one marked REVERSED.
+  await tx.update(receipts).set({ reversedAt: now, pdfKey: null }).where(eq(receipts.paymentId, paymentId));
   await recomputeProjections(tx, now, [...new Set(lines.map(l => l.invoiceId))]);
   await audit.record(tx, tenantId, { action: 'payment.reverse', actorId: receivedBy, actorKind: 'staff', at: now, entity: 'payment', entityId: payment.id,
     after: { reversesPaymentId: paymentId, amountCents: payment.amountCents, reason: reason.trim() } });

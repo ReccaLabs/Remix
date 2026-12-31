@@ -28,6 +28,15 @@ export interface AddedJob {
   jobId: string;
 }
 
+export interface AddOptions {
+  /**
+   * Run the job again if an earlier one with the same id already finished (completed or failed).
+   * Finished jobs are kept for days, and until then a plain `add` would be ignored. A job that is
+   * still waiting or running is left alone, so the work never runs twice at once.
+   */
+  again?: boolean;
+}
+
 /**
  * Enqueue side of the jobs API (inject with `@Inject(JOB_PRODUCER)`):
  *
@@ -40,7 +49,7 @@ export interface AddedJob {
  * payload and {@link JobQueueUnavailableError} when Valkey is down; it never queues in memory.
  */
 export interface JobProducer {
-  add<Q extends QueueName>(queue: Q, payload: JobPayload<Q>): Promise<AddedJob>;
+  add<Q extends QueueName>(queue: Q, payload: JobPayload<Q>, options?: AddOptions): Promise<AddedJob>;
   /** Whether a job with this id is (still) in the queue: waiting, delayed, active, or kept after finishing. */
   hasJob(queue: QueueName, jobId: string): Promise<boolean>;
 }
@@ -55,10 +64,20 @@ export class BullJobProducer implements JobProducer, OnApplicationShutdown {
     private readonly prefix = JOBS_PREFIX,
   ) {}
 
-  async add<Q extends QueueName>(queue: Q, payload: JobPayload<Q>): Promise<AddedJob> {
+  async add<Q extends QueueName>(
+    queue: Q,
+    payload: JobPayload<Q>,
+    options: AddOptions = {},
+  ): Promise<AddedJob> {
     const prepared = prepareJob(queue, payload);
     const def = JOBS[queue] as JobDefinition<z.ZodType>;
     try {
+      if (options.again) {
+        const earlier = await this.queueFor(queue).getJob(prepared.jobId);
+        if (earlier && ((await earlier.isFailed()) || (await earlier.isCompleted()))) {
+          await earlier.remove();
+        }
+      }
       await this.queueFor(queue).add(queue, prepared.payload, {
         ...DEFAULT_JOB_OPTIONS,
         jobId: prepared.jobId,

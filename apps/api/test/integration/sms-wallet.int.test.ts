@@ -497,8 +497,16 @@ describe('MSG-01/02/04, FEE-02/12: SMS wallet, system SMS and reminders against 
     });
     const mine = () => reminderSms(tn);
 
-    it('does nothing while reminders are off', async () => {
+    it('sends nothing while reminders are off, but still refunds stale debits', async () => {
+      const before = await balance(tn);
+      await withTenant(db, tn.id, async (tx) => {
+        const messageId = key('stale-off');
+        await t.app.get(SmsWalletService).charge(tx, tn.id, { messageId, template: 'slip_approved', segments: 1 });
+        await tx.execute(sql`update sms_messages set created_at = ${new Date(t.clock.now().getTime() - 31 * 60_000)} where message_id = ${messageId}`);
+      });
+      expect(await balance(tn)).toBe(before - SMS_SEGMENT_PRICE_CENTS);
       expect(await reminders.runAutomatic(tn.id, '2026-10-06')).toMatchObject({ sent: 0, candidates: 0 });
+      expect(await balance(tn)).toBe(before);
     });
 
     it('sends the overdue reminder remindAfterDays after the due date, and a second run sends nothing', async () => {

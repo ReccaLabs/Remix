@@ -3,6 +3,7 @@ import { and, asc, desc, eq, inArray, ne, sql, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { schema, withTenant, type Db, type Tx } from '@remix/db';
 import { can } from '@remix/types';
+import { slipReferenceKey } from '@remix/types/api';
 import type {
   API,
   InvoiceLine,
@@ -243,7 +244,12 @@ export class SlipsService {
    * ledger. The tenant ledger lock and the slip row lock serialise approvals; the idempotency key
    * `slip:<id>` makes a double click or a concurrent approve return the same single payment.
    */
-  async approve(tenantId: string, session: AuthSession, id: string, confirmDuplicate: boolean): Promise<Slip> {
+  async approve(
+    tenantId: string,
+    session: AuthSession,
+    id: string,
+    confirm: { confirmDuplicate: boolean; confirmLowAmount: boolean },
+  ): Promise<Slip> {
     const actorId = staffOf(session, tenantId, 'fees.collect');
     const now = this.clock.now();
     const recorded = await withTenant(this.db, tenantId, async (tx) => {
@@ -253,12 +259,14 @@ export class SlipsService {
       if (slip.status === 'approved') return null;
       if (slip.status !== 'submitted') throw conflict('This slip is no longer waiting for review');
       const duplicate = await findDuplicate(tx, slip);
-      if (duplicate && !confirmDuplicate) throw conflict('Reference used before. Confirm to approve anyway');
+      if (duplicate && !confirm.confirmDuplicate) throw conflict('Reference used before. Confirm to approve anyway');
       const lineIds = (await tx.select({ id: bankSlipLines.invoiceLineId }).from(bankSlipLines).where(eq(bankSlipLines.slipId, id))).map((l) => l.id);
       const open = await openLines(tx, lineIds);
       if (open.some((l) => l.voided)) throw conflict('A month of this slip was cancelled. Reject the slip');
       if (open.some((l) => l.openCents <= 0)) throw new AppException('ALREADY_PAID', 409, 'A month of this slip is already paid');
       const expected = safeCents(open.reduce((n, l) => n + l.openCents, 0));
+      const low = slip.amountCents < expected;
+      if (low && !confirm.confirmLowAmount) throw conflict('The slip shows less than the expected amount. Confirm to approve anyway');
       const payment = await recordPayment(
         tx,
         {
@@ -297,6 +305,7 @@ export class SlipsService {
           writtenCents: slip.amountCents,
           lines: lineIds.length,
           ...(duplicate ? { duplicateOf: duplicate.slipId, confirmDuplicate: true } : {}),
+          ...(low ? { confirmLowAmount: true } : {}),
         },
       });
       return payment;
@@ -520,15 +529,20 @@ export function slipWaitingSql(): SQL<boolean> {
       and bs.status in ('processing', 'submitted'))`;
 }
 
-/** Rule 4: an approved slip in this tenant with the same normalised reference and amount. */
+/** `slipReferenceKey` of a stored reference, in SQL (same expression as the index in 0023). */
+const referenceKeySql = sql<string>`regexp_replace(${bankSlips.referenceNorm}, '[^A-Z0-9]', '', 'g')`;
+
+/**
+ * Rule 4: an approved slip in this tenant with the same reference. The amount is not compared: the
+ * student types it, so changing it by a cent would hide a reused slip.
+ */
 async function findDuplicate(tx: Tx, slip: typeof bankSlips.$inferSelect) {
   const [row] = await tx
     .select({ slipId: bankSlips.id })
     .from(bankSlips)
     .where(
       and(
-        eq(bankSlips.referenceNorm, slip.referenceNorm),
-        eq(bankSlips.amountCents, slip.amountCents),
+        eq(referenceKeySql, slipReferenceKey(slip.reference)),
         eq(bankSlips.status, 'approved'),
         ne(bankSlips.id, slip.id),
       ),
@@ -540,17 +554,17 @@ async function findDuplicate(tx: Tx, slip: typeof bankSlips.$inferSelect) {
 
 async function duplicatesFor(tx: Tx, slips: (typeof bankSlips.$inferSelect)[]): Promise<Map<string, Slip['duplicateOf']>> {
   const result = new Map<string, Slip['duplicateOf']>();
-  const norms = [...new Set(slips.map((s) => s.referenceNorm))];
-  if (!norms.length) return result;
+  const keys = [...new Set(slips.map((s) => slipReferenceKey(s.reference)))];
+  if (!keys.length) return result;
   const approved = await tx
     .select({ slip: bankSlips, studentName: duplicateStudent.displayName })
     .from(bankSlips)
     .innerJoin(duplicateStudent, and(eq(duplicateStudent.tenantId, bankSlips.tenantId), eq(duplicateStudent.id, bankSlips.studentId)))
-    .where(and(inArray(bankSlips.referenceNorm, norms), eq(bankSlips.status, 'approved')))
+    .where(and(inArray(referenceKeySql, keys), eq(bankSlips.status, 'approved')))
     .orderBy(desc(bankSlips.reviewedAt));
   for (const slip of slips) {
     const match = approved.find(
-      (a) => a.slip.id !== slip.id && a.slip.referenceNorm === slip.referenceNorm && a.slip.amountCents === slip.amountCents,
+      (a) => a.slip.id !== slip.id && slipReferenceKey(a.slip.reference) === slipReferenceKey(slip.reference),
     );
     if (match?.slip.reviewedAt) {
       result.set(slip.id, { slipId: match.slip.id, studentName: match.studentName, approvedAt: match.slip.reviewedAt.toISOString() });

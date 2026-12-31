@@ -6,7 +6,7 @@ import {
   type JobProcessor,
   type QueueName,
 } from '../queues';
-import type { AddedJob, JobProducer } from '../job-producer';
+import type { AddedJob, AddOptions, JobProducer } from '../job-producer';
 
 export interface InlineJobRecord<Q extends QueueName = QueueName> {
   queue: Q;
@@ -44,8 +44,16 @@ export class InlineJobProducer implements JobProducer {
     private readonly options: { autoRun?: boolean } = {},
   ) {}
 
-  async add<Q extends QueueName>(queue: Q, payload: JobPayload<Q>): Promise<AddedJob> {
+  async add<Q extends QueueName>(
+    queue: Q,
+    payload: JobPayload<Q>,
+    options: AddOptions = {},
+  ): Promise<AddedJob> {
     const prepared = prepareJob(queue, payload);
+    if (options.again) {
+      const earlier = this.jobs.findIndex((j) => j.jobId === prepared.jobId && j.status !== 'pending');
+      if (earlier >= 0) this.jobs.splice(earlier, 1);
+    }
     if (!this.jobs.some((j) => j.jobId === prepared.jobId)) {
       this.jobs.push({
         queue,

@@ -79,6 +79,11 @@ const envSchema = z
       .or(z.literal('').transform(() => undefined)),
     INTEGRATIONS_KEY_ID: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/).default('v1'),
     /**
+     * Let students pay fees through PayHere's sandbox (test cards, no money moves). Default: on
+     * outside production, off in production, where it would unlock months for free.
+     */
+    PAYHERE_SANDBOX_FEES: optional(bool),
+    /**
      * Proxy addresses/CIDRs whose `X-Forwarded-Host` / `X-Forwarded-For` are honoured. Also accepts
      * the keywords `loopback`, `linklocal`, `uniquelocal`. Everything else is treated as the client.
      */
@@ -152,6 +157,7 @@ const envSchema = z
   .transform((env) => ({
     ...env,
     COOKIE_SECURE: env.COOKIE_SECURE ?? env.NODE_ENV === 'production',
+    PAYHERE_SANDBOX_FEES: env.PAYHERE_SANDBOX_FEES ?? env.NODE_ENV !== 'production',
   }))
   .superRefine((env, ctx) => {
     if (env.SMS_FALLBACK && env.SMS_FALLBACK === env.SMS_PRIMARY) {
@@ -225,6 +231,8 @@ export interface AppConfig {
   authCodeSecret: string;
   integrationsKey: string | undefined;
   integrationsKeyId: string;
+  /** Sandbox (test card) checkouts may pay real invoice lines. False in production. */
+  payhereSandboxFees: boolean;
   sms: SmsConfig;
   /** S3-compatible storage; undefined when not configured (mock outside production). */
   storage: S3StorageConfig | undefined;
@@ -287,6 +295,7 @@ export function loadConfig(
     authCodeSecret: e.AUTH_CODE_SECRET ?? DEV_AUTH_CODE_SECRET,
     integrationsKey: e.INTEGRATIONS_KEY,
     integrationsKeyId: e.INTEGRATIONS_KEY_ID,
+    payhereSandboxFees: e.PAYHERE_SANDBOX_FEES,
     sms: {
       primary: e.SMS_PRIMARY,
       fallback: e.SMS_FALLBACK,

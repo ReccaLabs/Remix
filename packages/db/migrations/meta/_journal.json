@@ -162,6 +162,20 @@
       "when": 1791615787412,
       "tag": "0022_payhere_checkouts_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1798708778801,
+      "tag": "0023_p3s_money_fixes",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1798708806270,
+      "tag": "0024_p3s_money_fixes_security",
+      "breakpoints": true
     }
   ]
 }

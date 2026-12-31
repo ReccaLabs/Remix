@@ -2,13 +2,14 @@ import { Inject, Injectable } from '@nestjs/common';
 import { and, asc, desc, eq, inArray, sql, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { schema, withTenant, type Db, type Tx } from '@remix/db';
-import type { API, CashPaymentRequest, ManualPaymentRequest, InvoiceLine, MyFeesResponse, Payment, Receipt } from '@remix/types/api';
+import type { API, CardIssue, CashPaymentRequest, ManualPaymentRequest, InvoiceLine, MyFeesResponse, Payment, Receipt } from '@remix/types/api';
 import { myFeesResponseSchema } from '@remix/types/api';
 import type { z } from 'zod';
 import type { AuthSession } from '../../common/auth/session-authenticator';
 import { AppException } from '../../common/errors/app-exception';
 import { calendarDate } from '../../common/time/business-date';
 import { CLOCK, type Clock } from '../../common/time/clock';
+import { APP_CONFIG, type AppConfig } from '../../config/config';
 import { AuditService } from '../audit/audit.service';
 import { DB } from '../db/db.module';
 import { canAccess } from './access';
@@ -24,6 +25,10 @@ const { payments, receipts, students, tenantUsers, invoiceLines, invoices, payme
 type InvoiceQuery = z.output<typeof API.listInvoices.query>;
 type PaymentQuery = z.output<typeof API.listPayments.query>;
 const receiver = alias(tenantUsers, 'receiver');
+/** ADR 0008 §6: what PayHere reported about a card payment after it was recorded. */
+const cardIssueSql = sql<CardIssue | null>`(select case when c.chargeback_at is not null then 'chargeback'
+    when c.second_charge_at is not null then 'charged_twice' end
+  from public.payhere_checkouts c where c.tenant_id = ${payments.tenantId} and c.payment_id = ${payments.id})`;
 /** FEE-02 `slip_waiting`: a slip waiting for review covers a line of the projected invoice `p`. */
 const invoiceSlipWaiting = sql`exists (select 1 from public.bank_slip_lines bl
   join public.bank_slips bs on bs.tenant_id = bl.tenant_id and bs.id = bl.slip_id
@@ -33,7 +38,8 @@ const invoiceSlipWaiting = sql`exists (select 1 from public.bank_slip_lines bl
 @Injectable()
 export class FeesService {
   constructor(@Inject(DB) private readonly db: Db, @Inject(CLOCK) private readonly clock: Clock,
-    private readonly audit: AuditService, private readonly hooks: FeesHooks) {}
+    private readonly audit: AuditService, private readonly hooks: FeesHooks,
+    @Inject(APP_CONFIG) private readonly config: Pick<AppConfig, 'payhereSandboxFees'>) {}
 
   async recordCashPayment(tenantId: string, session: AuthSession, body: CashPaymentRequest): Promise<Payment> {
     const recorded = await withTenant(this.db, tenantId, tx => collectCash(tx, body, session.userId, this.clock.now(), this.audit));
@@ -111,7 +117,7 @@ export class FeesService {
         query.studentId ? eq(payments.studentId, query.studentId) : undefined,
         query.from ? sql`(${payments.receivedAt} at time zone 'Asia/Colombo')::date >= ${query.from}::date` : undefined,
         query.to ? sql`(${payments.receivedAt} at time zone 'Asia/Colombo')::date <= ${query.to}::date` : undefined,
-        query.needsRefund ? sql`(${payments.needsRefund} and not exists (select 1 from public.payments r where r.tenant_id = ${payments.tenantId} and r.reverses_payment_id = ${payments.id})) = ${query.needsRefund === 'true'}` : undefined,
+        query.needsRefund ? sql`((${payments.needsRefund} or ${cardIssueSql} is not null) and not exists (select 1 from public.payments r where r.tenant_id = ${payments.tenantId} and r.reverses_payment_id = ${payments.id})) = ${query.needsRefund === 'true'}` : undefined,
       ];
       const where = and(...conditions);
       const [count] = await tx.select({ n: sql<string>`count(*)` }).from(payments).where(where);
@@ -130,7 +136,7 @@ export class FeesService {
 
   private async paymentRows(tx: Tx, where?: SQL, limit = 10000, offset = 0): Promise<Payment[]> {
     const rows = await tx.select({ payment: payments, studentName: tenantUsers.displayName, receiverName: receiver.displayName,
-      receiptId: receipts.id, receiptNumber: receipts.number }).from(payments)
+      receiptId: receipts.id, receiptNumber: receipts.number, cardIssue: cardIssueSql }).from(payments)
       .innerJoin(tenantUsers, and(eq(tenantUsers.tenantId, payments.tenantId), eq(tenantUsers.id, payments.studentId)))
       .leftJoin(receiver, and(eq(receiver.tenantId, payments.tenantId), eq(receiver.id, payments.receivedBy)))
       .leftJoin(receipts, and(eq(receipts.tenantId, payments.tenantId), eq(receipts.paymentId, payments.id)))
@@ -145,7 +151,7 @@ export class FeesService {
     const reversals = await tx.select({ id: payments.id, original: payments.reversesPaymentId }).from(payments).where(inArray(payments.reversesPaymentId, ids));
     const reversed = new Map(reversals.map(r => [r.original, r.id]));
     return rows.map(({ payment: p, ...r }) => ({ id: p.id, method: p.method, amountCents: p.amountCents,
-      unallocatedCents: p.unallocatedCents, needsRefund: p.needsRefund && !reversed.has(p.id), studentId: p.studentId,
+      unallocatedCents: p.unallocatedCents, needsRefund: p.needsRefund && !reversed.has(p.id), cardIssue: reversed.has(p.id) ? null : r.cardIssue, studentId: p.studentId,
       studentName: r.studentName, receivedAt: p.receivedAt.toISOString(), receivedByName: r.receiverName,
       reference: p.providerRef, note: p.note, reversedByPaymentId: reversed.get(p.id) ?? null, reversesPaymentId: p.reversesPaymentId,
       receiptId: r.receiptId, receiptNumber: r.receiptNumber,
@@ -166,7 +172,7 @@ export class FeesService {
       return { openLines: own.openLines,
         payments: own.payments.map(payment => myFeesResponseSchema.shape.payments.element.parse(payment)),
         slips: await mySlips(tx, session.userId),
-        cardEnabled: payhere?.config.enabled ?? false, bankDetails: settings?.bankDetails ?? null };
+        cardEnabled: payhere?.config.enabled === true && (payhere.config.mode === 'live' || this.config.payhereSandboxFees), bankDetails: settings?.bankDetails ?? null };
     });
   }
 

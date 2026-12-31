@@ -322,7 +322,7 @@
     },
     "errors": {
       "validation": "Some details aren't valid. Check the form and try again.",
-      "conflict": "That student is already in the other class.",
+      "conflict": "The student is already in the other class, or has already paid this class for that month. If it is paid, the owner must reverse the payment first.",
       "reasonRequired": "Give a reason for the fee.",
       "amountInvalid": "Enter an amount in rupees, for example 2,500 or 0 for free."
     },

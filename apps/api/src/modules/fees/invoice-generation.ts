@@ -1,10 +1,15 @@
 import { sql } from 'drizzle-orm';
 import type { Tx } from '@remix/db';
 import { monthSchema } from '@remix/types/api';
+import { AppException } from '../../common/errors/app-exception';
 import { lockLedger } from './ledger';
 import { recomputeProjections } from './projections';
 
-/** Shared by monthly jobs and enrolment hooks. Set-based SQL keeps 2,000-student tenants cheap. */
+/**
+ * Shared by monthly jobs and enrolment hooks. Set-based SQL keeps 2,000-student tenants cheap.
+ * "Already billed" means a live line: when an enrolment is re-opened its voided line stays as
+ * history and a new one, at today's fee, is added.
+ */
 export async function generateInvoices(tx: Tx, month: string, now: Date, enrollmentIds?: readonly string[]): Promise<number> {
   const canonical = monthSchema.parse(`${month.slice(0, 7)}-01`);
   if (month !== canonical && month !== canonical.slice(0, 7)) throw new RangeError('Use a billing month or its first day');
@@ -27,7 +32,7 @@ export async function generateInvoices(tx: Tx, month: string, now: Date, enrollm
     insert into public.invoice_lines (tenant_id, invoice_id, enrollment_id, class_id, month, amount_cents)
     select ${tenantId}::uuid, i.id, e.enrollment_id, e.class_id, ${canonical}::date, e.amount_cents
     from eligible e join public.invoices i on i.tenant_id = ${tenantId} and i.student_id = e.student_id and i.month = ${canonical}::date
-    on conflict (tenant_id, enrollment_id, month) do nothing returning invoice_id`);
+    on conflict (tenant_id, enrollment_id, month) where voided_at is null do nothing returning invoice_id`);
   await recomputeProjections(tx, now, [...new Set(added.rows.map(r => r.invoice_id))]);
   return added.rowCount ?? 0;
 }
@@ -46,4 +51,26 @@ export async function voidEndedLines(tx: Tx, enrollmentIds: readonly string[], r
     returning l.invoice_id`);
   await recomputeProjections(tx, now, [...new Set(result.rows.map(r => r.invoice_id))]);
   return result.rowCount ?? 0;
+}
+
+/**
+ * An enrolment was re-pointed to another class: void the unpaid lines that still name the old one,
+ * so the caller can bill the new class. A line with money on it refuses the move (409), since its
+ * payment unlocked the old class; the owner reverses that payment first (ADR 0008 §8).
+ */
+export async function voidRepointedLines(tx: Tx, enrollmentId: string, reason: string, now: Date): Promise<number> {
+  await lockLedger(tx);
+  const stale = await tx.execute<{ id: string; invoice_id: string; money: boolean }>(sql`
+    select l.id, l.invoice_id, exists (select 1 from public.payment_allocations a
+        where a.tenant_id = l.tenant_id and a.invoice_line_id = l.id
+        having sum(a.amount_cents) <> 0) as money
+    from public.invoice_lines l join public.enrollments e on e.tenant_id = l.tenant_id and e.id = l.enrollment_id
+    where e.id = ${enrollmentId}::uuid and l.class_id <> e.class_id and l.voided_at is null for update of l`);
+  if (!stale.rows.length) return 0;
+  if (stale.rows.some(r => r.money))
+    throw new AppException('CONFLICT', 409, 'A month of this class is already paid. Reverse that payment before moving the student');
+  await tx.execute(sql`update public.invoice_lines set voided_at = ${now}, void_reason = ${reason}
+    where id in (${sql.join(stale.rows.map(r => sql`${r.id}::uuid`), sql`,`)})`);
+  await recomputeProjections(tx, now, [...new Set(stale.rows.map(r => r.invoice_id))]);
+  return stale.rows.length;
 }

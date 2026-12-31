@@ -165,6 +165,21 @@ describe('FEE-09 receipt data, worker and signed downloads against Postgres', ()
       t.app.get(ReceiptJobRunner).run({ tenantId: other.id, paymentId, receiptId }),
     ).rejects.toThrow();
   });
+  it('a reversed payment loses its valid-looking PDF; the next download renders a new one', async () => {
+    const extra = await paid(tenant);
+    const id = extra.recorded.receiptId!;
+    const key = `${tenant.id}/receipts/2026/10/${id}.pdf`;
+    await t.jobs.drain();
+    expect((await staff.cashier.api.get(pdf(id))).status).toBe(200);
+    const valid = storage.contents.get(key)!.body;
+    const reversed = await staff.owner.api.post(`/api/v1/admin/payments/${extra.recorded.payment.id}/reverse`, { reason: 'Entered twice' });
+    expect(reversed.status).toBe(200);
+    // The finished job must not block the new one.
+    expectProblem(await staff.cashier.api.get(pdf(id)), 409, 'CONFLICT');
+    await t.jobs.drain();
+    expect((await staff.cashier.api.get(pdf(id))).status).toBe(200);
+    expect(storage.contents.get(key)!.body.equals(valid)).toBe(false);
+  });
   it('does not enqueue or store for a rolled-back payment', async () => {
     const before = t.jobs.of('receipts').length;
     await expect(

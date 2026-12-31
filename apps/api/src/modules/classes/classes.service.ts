@@ -7,7 +7,8 @@ import type { z } from 'zod';
 import type { AuthSession } from '../../common/auth/session-authenticator';
 import { AppException } from '../../common/errors/app-exception';
 import { monthStart } from '../../common/time/business-date';
-import { generateInvoices, voidEndedLines } from '../fees/invoice-generation';
+import { generateInvoices, voidEndedLines, voidRepointedLines } from '../fees/invoice-generation';
+import { lockLedger } from '../fees/ledger';
 import { CLOCK, type Clock } from '../../common/time/clock';
 import type { EndpointBody } from '../../common/validation/endpoint';
 import { AuditService, type AuditEntry } from '../audit/audit.service';
@@ -495,6 +496,8 @@ export class ClassesService {
   ): Promise<StudentEnrollment> {
     const now = this.clock.now();
     return withTenant(this.db, tenantId, async (tx) => {
+      // Ledger lock before the row lock: the invoice job takes them in that order too.
+      await lockLedger(tx);
       const [current] = await tx
         .select()
         .from(enrollments)
@@ -562,7 +565,7 @@ export class ClassesService {
 
       await tx.update(enrollments).set(changes).where(eq(enrollments.id, enrollmentId));
       if (body.toMonth !== undefined) {
-        // FEE-01: ending voids unpaid later lines; re-opening restores the current month's line.
+        // FEE-01: ending voids unpaid later lines; re-opening bills the current month again.
         await voidEndedLines(tx, [enrollmentId], 'Enrolment ended', now);
         await generateInvoices(tx, monthStart(now), now, [enrollmentId]);
       }
@@ -589,6 +592,8 @@ export class ClassesService {
   ): Promise<StudentEnrollment> {
     const now = this.clock.now();
     return withTenant(this.db, tenantId, async (tx) => {
+      // Ledger lock before the row lock: the invoice job takes them in that order too.
+      await lockLedger(tx);
       const [current] = await tx
         .select()
         .from(enrollments)
@@ -632,6 +637,8 @@ export class ClassesService {
           .update(enrollments)
           .set({ classId: body.toClassId })
           .where(eq(enrollments.id, enrollmentId));
+        // The month's line names the old class: paying it would unlock the wrong lessons.
+        await voidRepointedLines(tx, enrollmentId, 'Enrolment moved', now);
       } else {
         await tx
           .update(enrollments)

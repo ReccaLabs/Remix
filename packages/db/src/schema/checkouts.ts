@@ -53,6 +53,9 @@ export const payhereCheckouts = pgTable(
     paymentId: uuid('payment_id'),
     /** PayHere reported a chargeback; flagged for the owner, never reversed automatically. */
     chargebackAt: instant('chargeback_at'),
+    /** PayHere charged the same order again (another `payment_id`): the owner refunds it by hand. */
+    secondChargeAt: instant('second_charge_at'),
+    secondProviderPaymentId: text('second_provider_payment_id'),
   },
   (t) => [
     unique('payhere_checkouts_tenant_id_id_key').on(t.tenantId, t.id),
@@ -90,6 +93,13 @@ export const payhereCheckouts = pgTable(
         and (${t.chargebackAt} is null or ${t.status} = 'paid')
         and (${t.statusCode} is null or ${t.statusCode} between -3 and 2)
         and ((${t.statusCode} is null) = (${t.notifiedAt} is null))`,
+    ),
+    check(
+      'payhere_checkouts_second_charge',
+      sql`(${t.secondChargeAt} is null) = (${t.secondProviderPaymentId} is null)
+        and (${t.secondChargeAt} is null or ${t.status} = 'paid')
+        and (${t.secondProviderPaymentId} is null or (char_length(${t.secondProviderPaymentId}) between 1 and 40
+          and ${t.secondProviderPaymentId} <> ${t.providerPaymentId}))`,
     ),
     check(
       'payhere_checkouts_provider_payment_id',

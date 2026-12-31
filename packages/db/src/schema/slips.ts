@@ -92,7 +92,7 @@ export const bankSlips = pgTable(
     /** As written on the slip. Approval always pays the expected open amount instead. */
     amountCents: bigint('amount_cents', { mode: 'number' }).notNull(),
     reference: text('reference').notNull(),
-    /** Upper-case, no whitespace: the duplicate check key (rule 4). */
+    /** Upper-case, no whitespace. The duplicate check also ignores punctuation (rule 4). */
     referenceNorm: text('reference_norm').notNull(),
     slipDate: date('slip_date').notNull(),
     submittedAt: instant('submitted_at').notNull().defaultNow(),
@@ -109,7 +109,11 @@ export const bankSlips = pgTable(
     unique('bank_slips_tenant_payment_key').on(t.tenantId, t.paymentId),
     index('bank_slips_tenant_status_submitted_idx').on(t.tenantId, t.status, t.submittedAt),
     index('bank_slips_tenant_student_submitted_idx').on(t.tenantId, t.studentId, t.submittedAt),
-    index('bank_slips_tenant_reference_idx').on(t.tenantId, t.referenceNorm, t.amountCents),
+    // Duplicate check (rule 4): letters and digits only, like `slipReferenceKey` in @remix/types.
+    index('bank_slips_tenant_reference_key_idx').on(
+      t.tenantId,
+      sql`regexp_replace(${t.referenceNorm}, '[^A-Z0-9]', '', 'g')`,
+    ),
     foreignKey({
       name: 'bank_slips_student_fk',
       columns: [t.tenantId, t.studentId],

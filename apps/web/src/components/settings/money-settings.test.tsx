@@ -25,6 +25,7 @@ const PAYHERE: PayhereSettings = {
   mode: 'sandbox',
   merchantId: '1211234',
   secretHint: '••••a1b2',
+  sandboxFeesAllowed: true,
   lastTest: null,
 };
 const FEES: FeeSettings = {
@@ -90,6 +91,17 @@ describe('SET-02 Payments settings', () => {
     await waitFor(() =>
       expect(submitted).toEqual([{ action: CHECKOUT.actionUrl, fields: CHECKOUT.fields }]),
     );
+  });
+  it('warns about sandbox when card payments are on, and says when it is not allowed', () => {
+    const on = { ...PAYHERE, enabled: true };
+    const { unmount } = wrap(<PaymentsForm initial={on} />);
+    expect(screen.getByText(settings.payments.sandboxWarning)).toBeInTheDocument();
+    unmount();
+    const blocked = wrap(<PaymentsForm initial={{ ...on, sandboxFeesAllowed: false }} />);
+    expect(screen.getByText(settings.payments.sandboxBlocked)).toBeInTheDocument();
+    blocked.unmount();
+    wrap(<PaymentsForm initial={{ ...on, mode: 'live' }} />);
+    expect(screen.queryByText(settings.payments.sandboxWarning)).not.toBeInTheDocument();
   });
   it('reports API failures and never submits to an arbitrary gateway', async () => {
     vi.stubGlobal(

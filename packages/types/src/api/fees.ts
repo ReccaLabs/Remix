@@ -89,6 +89,9 @@ export type ListInvoicesResponse = z.infer<typeof listInvoicesResponseSchema>;
 export const PAYMENT_METHODS = ['card', 'slip', 'cash', 'manual', 'reversal'] as const;
 export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
 
+export const CARD_ISSUES = ['chargeback', 'charged_twice'] as const;
+export type CardIssue = (typeof CARD_ISSUES)[number];
+
 /** FEE-08 — how a manual payment arrived. */
 export const MANUAL_PAYMENT_KINDS = ['bank_transfer', 'cheque', 'other'] as const;
 
@@ -100,6 +103,11 @@ export const paymentSchema = z.object({
   unallocatedCents: totalCents,
   /** Card surplus the owner must refund by hand (ADR 0008 §4.4). */
   needsRefund: z.boolean(),
+  /**
+   * PayHere reported something the owner must act on (ADR 0008 §6): the bank took the money back,
+   * or the student was charged a second time for the same order. Null once the payment is reversed.
+   */
+  cardIssue: z.enum(CARD_ISSUES).nullable(),
   studentId: z.uuid(),
   studentName: z.string(),
   receivedAt: isoDateTime,
@@ -154,6 +162,7 @@ export const listPaymentsQuerySchema = pageQuerySchema.extend({
   to: dateSchema.optional(),
   method: z.enum(PAYMENT_METHODS).optional(),
   studentId: z.uuid().optional(),
+  /** Payments the owner must act on: a refund due or a `cardIssue`. */
   needsRefund: z.enum(['true', 'false']).optional(),
 });
 export type ListPaymentsQuery = z.input<typeof listPaymentsQuerySchema>;
@@ -228,12 +237,26 @@ export const slipUploadResponseSchema = z.object({
 });
 export type SlipUploadResponse = z.infer<typeof slipUploadResponseSchema>;
 
+/**
+ * What two slip references are compared by: ASCII letters and digits only, upper-case. Spaces,
+ * dashes and other punctuation are not part of a bank reference, so `BOC-123/45` and `boc 12345`
+ * are the same slip (ADR 0008 §5). `slips.service.ts` has the same rule in SQL.
+ */
+export function slipReferenceKey(reference: string): string {
+  return reference.toUpperCase().replace(/[^A-Z0-9]/g, '');
+}
+
 export const submitSlipSchema = z.strictObject({
   uploadId: z.uuid(),
   lineIds,
   /** As written on the slip. */
   amountCents: totalCents.min(1),
-  reference: z.string().trim().min(3).max(40),
+  reference: z
+    .string()
+    .trim()
+    .min(3)
+    .max(40)
+    .refine((v) => slipReferenceKey(v).length >= 3, 'Type the letters and numbers of the reference'),
   slipDate: dateSchema,
 });
 export type SubmitSlipRequest = z.input<typeof submitSlipSchema>;
@@ -251,7 +274,7 @@ export const slipSchema = z.object({
   reference: z.string(),
   slipDate: dateSchema,
   lines: z.array(invoiceLineSchema),
-  /** Same normalised reference + amount already approved in this tenant (rule 4). */
+  /** Same reference (`slipReferenceKey`) already approved in this tenant, whatever the amount (rule 4). */
   duplicateOf: z
     .object({ slipId: z.uuid(), studentName: z.string(), approvedAt: isoDateTime })
     .nullable(),
@@ -270,6 +293,8 @@ export const listSlipsResponseSchema = pageMetaSchema.extend({ items: z.array(sl
 export const approveSlipSchema = z.strictObject({
   /** Required when `duplicateOf` is set; audited. */
   confirmDuplicate: z.boolean().default(false),
+  /** Required when the slip shows less than the expected amount; audited. */
+  confirmLowAmount: z.boolean().default(false),
 });
 export const rejectSlipSchema = z.strictObject({ reason: z.string().trim().min(3).max(200) });
 
@@ -277,7 +302,7 @@ export const rejectSlipSchema = z.strictObject({ reason: z.string().trim().min(3
 
 export const myFeesResponseSchema = z.object({
   openLines: z.array(invoiceLineSchema),
-  payments: z.array(paymentSchema.omit({ needsRefund: true, unallocatedCents: true })),
+  payments: z.array(paymentSchema.omit({ needsRefund: true, cardIssue: true, unallocatedCents: true })),
   slips: z.array(
     slipSchema.pick({
       id: true,
@@ -350,6 +375,11 @@ export const payhereSettingsSchema = z.object({
   /** "••••1a2b" or null; the secret itself is never returned. */
   secretHint: z.string().nullable(),
   lastTest: z.object({ at: isoDateTime, status: z.enum(CHECKOUT_STATUSES) }).nullable(),
+  /**
+   * Whether students may pay fees while `mode` is `sandbox`. False in production: a test card must
+   * never unlock a month (ADR 0008 §6). The owner's test payment works either way.
+   */
+  sandboxFeesAllowed: z.boolean(),
 });
 export type PayhereSettings = z.infer<typeof payhereSettingsSchema>;
 

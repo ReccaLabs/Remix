@@ -89,6 +89,12 @@ describe('payhere_checkouts', () => {
         await expectPgError(set(sql`payment_id = ${a.paymentId}::uuid`), '23514');
         await set(sql`chargeback_at = now(), status_code = -3`);
         await expectPgError(set(sql`chargeback_at = null`), '23514');
+        // A second charge: another PayHere id, both columns together, recorded once.
+        await expectPgError(set(sql`second_charge_at = now()`), '23514');
+        await expectPgError(set(sql`second_charge_at = now(), second_provider_payment_id = 'PH-1'`), '23514');
+        await set(sql`second_charge_at = now(), second_provider_payment_id = 'PH-2'`);
+        await expectPgError(set(sql`second_provider_payment_id = 'PH-3'`), '23514');
+        await expectPgError(set(sql`second_charge_at = null, second_provider_payment_id = null`), '23514');
         throw new Rollback();
       }),
     );
@@ -98,6 +104,7 @@ describe('payhere_checkouts', () => {
     await expectPgError(update(a, sql`status = 'paid'`), '23514');
     await expectPgError(update(a, sql`status = 'paid', provider_payment_id = 'PH-1'`), '23514');
     await expectPgError(update(a, sql`chargeback_at = now()`), '23514');
+    await expectPgError(update(a, sql`second_charge_at = now(), second_provider_payment_id = 'PH-2'`), '23514');
     await expectPgError(update(a, sql`status_code = 0`), '23514');
     await expectPgError(update(a, sql`status_code = 5, notified_at = now()`), '23514');
     // A tenant-B payment id is rejected by the composite foreign key.

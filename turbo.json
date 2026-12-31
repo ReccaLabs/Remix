@@ -7,9 +7,11 @@
       "outputs": [".next/**", "!.next/cache/**", "out/**", "dist/**"]
     },
     "dev": { "cache": false, "persistent": true },
+    "transit": { "dependsOn": ["^transit"] },
     "lint": {},
-    "typecheck": {},
+    "typecheck": { "dependsOn": ["transit"] },
     "test": {
+      "dependsOn": ["transit"],
       "outputs": [],
       "passThroughEnv": ["DOCKER_*", "TESTCONTAINERS_*"]
     }

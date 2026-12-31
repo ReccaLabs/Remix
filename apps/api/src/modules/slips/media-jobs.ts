@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { and, eq, gte, lt, sql } from 'drizzle-orm';
+import { and, eq, gte, lt, ne, sql } from 'drizzle-orm';
 import { schema, withTenant, type Db } from '@remix/db';
 import { SLIP_MAX_BYTES } from '@remix/types/api';
 import { CLOCK, type Clock } from '../../common/time/clock';
@@ -22,6 +22,10 @@ export const UPLOAD_RETENTION_MS = 24 * 60 * 60 * 1000;
 export const UNREADABLE_FILE = 'Unreadable file';
 /** A slip still `processing` this long after submission has probably lost its job. */
 const REQUEUE_AFTER_MS = 10 * 60 * 1000;
+/** Longer than any presigned PUT lives (≤ 10 min, ADR 0009). */
+const PUT_EXPIRED_AFTER_MS = 15 * 60 * 1000;
+/** Looks back over two hourly runs, so one missed run leaves nothing behind. */
+const LATE_ORIGINAL_WINDOW_MS = 3 * 60 * 60 * 1000;
 /** Upper bound per clean-up job; the next hourly run continues. */
 const CLEANUP_BATCH = 200;
 
@@ -138,6 +142,7 @@ export class MediaJobRunner {
   async cleanup(tenantId: string, jobs?: JobProducer): Promise<{ deleted: number; rejected: number; requeued: number }> {
     const cutoff = new Date(this.clock.now().getTime() - UPLOAD_RETENTION_MS);
     const requeued = jobs ? await this.requeueStuck(tenantId, cutoff, jobs) : 0;
+    await this.deleteLateOriginals(tenantId);
     const stale = await withTenant(this.db, tenantId, (tx) =>
       tx
         .select({ id: uploads.id, objectKey: uploads.objectKey, slipId: bankSlips.id })
@@ -188,9 +193,32 @@ export class MediaJobRunner {
   }
 
   /**
-   * Repairs a lost enqueue after a submit (Valkey blip): a slip still `processing` after
-   * {@link REQUEUE_AFTER_MS} gets its job added again. While the original job exists (running,
-   * waiting or failed) the add is a no-op, so this never runs a slip twice at once.
+   * A presigned PUT stays valid for a few minutes after the worker deleted the original, so the
+   * raw photo (with its GPS data) can be stored again. Once the URL has expired, delete it for good.
+   */
+  private async deleteLateOriginals(tenantId: string): Promise<void> {
+    const now = this.clock.now().getTime();
+    const recent = await withTenant(this.db, tenantId, (tx) =>
+      tx
+        .select({ objectKey: uploads.objectKey })
+        .from(uploads)
+        .where(
+          and(
+            ne(uploads.status, 'pending'),
+            gte(uploads.createdAt, new Date(now - LATE_ORIGINAL_WINDOW_MS)),
+            lt(uploads.createdAt, new Date(now - PUT_EXPIRED_AFTER_MS)),
+          ),
+        ),
+    );
+    for (const { objectKey } of recent)
+      await this.storage.deleteObject({ tenantId, key: relativeKey(tenantId, objectKey) });
+  }
+
+  /**
+   * Repairs a lost enqueue after a submit (Valkey blip) or a failed job: a slip still `processing` after
+   * {@link REQUEUE_AFTER_MS} gets its job added again, also when the first one gave up during a
+   * storage outage. While a job is waiting or running the add is a no-op, so this never runs a
+   * slip twice at once.
    */
   private async requeueStuck(tenantId: string, cutoff: Date, jobs: JobProducer): Promise<number> {
     const before = new Date(this.clock.now().getTime() - REQUEUE_AFTER_MS);
@@ -209,7 +237,8 @@ export class MediaJobRunner {
         )
         .limit(CLEANUP_BATCH),
     );
-    for (const row of stuck) await jobs.add('media', { kind: 'slip', tenantId, uploadId: row.uploadId });
+    for (const row of stuck)
+      await jobs.add('media', { kind: 'slip', tenantId, uploadId: row.uploadId }, { again: true });
     return stuck.length;
   }
 }

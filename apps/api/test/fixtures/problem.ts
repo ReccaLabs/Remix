@@ -7,7 +7,7 @@ import { problemSchema, type ErrorCode, type Problem } from '@remix/types/api';
  * exactly the contract's members (no extras), and the request id matching the header.
  */
 export function expectProblem(res: Response, status: number, code: ErrorCode): Problem {
-  expect(res.status).toBe(status);
+  expect(res.status, res.text).toBe(status);
   expect(res.headers['content-type']).toMatch(/^application\/problem\+json/);
   expect(res.headers['cache-control']).toBe('no-store');
   const problem = problemSchema.strict().parse(JSON.parse(res.text));

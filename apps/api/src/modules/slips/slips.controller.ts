@@ -70,7 +70,7 @@ export class SlipsController {
     @EndpointParams() p: IdParams,
     @Body() b: EndpointBody<typeof API.approveSlip>,
   ) {
-    return this.slips.approve(t.id, s, p.id, b.confirmDuplicate);
+    return this.slips.approve(t.id, s, p.id, b);
   }
 
   @RequirePermission('fees.collect')

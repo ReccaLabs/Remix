@@ -49,7 +49,8 @@ export class ReceiptsService {
     if (!row) throw feeNotFound();
     if (!row.pdfKey) {
       // Also repairs a lost enqueue after commit and supports receipts predating this track.
-      await this.jobs.add('receipts', { tenantId, paymentId: row.paymentId, receiptId: row.id });
+      // `again`: the earlier job may have failed, or have finished before the payment was reversed.
+      await this.jobs.add('receipts', { tenantId, paymentId: row.paymentId, receiptId: row.id }, { again: true });
       throw new AppException('CONFLICT', 409, 'Receipt PDF is being prepared. Try again shortly');
     }
     const prefix = `${tenantId}/`;

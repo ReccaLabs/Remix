@@ -4,6 +4,7 @@ import { schema, withTenant, type Db, type Tx } from '@remix/db';
 import type { PayhereSettings, UpdatePayhereSettingsRequest } from '@remix/types/api';
 import type { AuthSession } from '../../common/auth/session-authenticator';
 import { AppException } from '../../common/errors/app-exception';
+import { APP_CONFIG, type AppConfig } from '../../config/config';
 import { CLOCK, type Clock } from '../../common/time/clock';
 import { SecretBox, type SecretEnvelope } from '../../integrations/secret-box';
 import { AuditService } from '../audit/audit.service';
@@ -17,6 +18,13 @@ const defaults = (): (typeof tenantIntegrations.$inferInsert)['config'] => ({
   merchantId: null,
   lastTest: null,
 });
+
+/**
+ * How long replaced credentials still verify notifications (ADR 0008 §6). Covers a student who was
+ * on PayHere's page during the change, plus retries; short, because a secret is often replaced
+ * after it leaked.
+ */
+export const PREVIOUS_CREDENTIALS_MS = 24 * 60 * 60 * 1000;
 
 /** Serialize singleton creation and read/modify/write settings patches within the tenant. */
 export async function lockMoneySettings(tx: Tx, tenantId: string): Promise<void> {
@@ -32,6 +40,7 @@ export class PayhereSettingsService {
     @Inject(CLOCK) private readonly clock: Clock,
     private readonly secrets: SecretBox,
     private readonly audit: AuditService,
+    @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
 
   get(tenantId: string): Promise<PayhereSettings> {
@@ -63,7 +72,42 @@ export class PayhereSettingsService {
           'Set the merchant ID and secret before enabling PayHere',
         );
       }
-      const values = { config, ...envelope };
+      // A test card must never unlock a real month: production students pay in live mode only.
+      // Checked when the caller turns it on or changes the mode, so an unrelated edit still works.
+      if (
+        config.enabled &&
+        config.mode === 'sandbox' &&
+        !this.config.payhereSandboxFees &&
+        (body.enabled !== undefined || body.mode !== undefined)
+      ) {
+        throw new AppException(
+          'VALIDATION_FAILED',
+          400,
+          'Switch to live mode before enabling card payments',
+          { errors: [{ path: 'mode', message: 'Sandbox cannot take student payments' }] },
+        );
+      }
+      const merchantChanged =
+        body.merchantId !== undefined && body.merchantId !== (before?.config.merchantId ?? null);
+      const secretChanged = body.merchantSecret !== undefined;
+      // The last test proved the old credentials, not these.
+      if (merchantChanged || secretChanged || config.mode !== (before?.config.mode ?? config.mode))
+        config.lastTest = null;
+      const previous =
+        (merchantChanged || secretChanged) &&
+        before?.config.merchantId &&
+        before.secretCiphertext &&
+        before.secretNonce &&
+        before.keyId
+          ? {
+              previousMerchantId: before.config.merchantId,
+              previousSecretCiphertext: before.secretCiphertext,
+              previousSecretNonce: before.secretNonce,
+              previousKeyId: before.keyId,
+              replacedAt: this.clock.now(),
+            }
+          : {};
+      const values = { config, ...envelope, ...previous };
       if (before)
         await tx.update(tenantIntegrations).set(values).where(eq(tenantIntegrations.id, before.id));
       // Drizzle includes `id DEFAULT` in INSERT, which needs an id-column INSERT grant.
@@ -79,7 +123,7 @@ export class PayhereSettingsService {
         entity: 'tenant',
         entityId: tenantId,
         before: { ...(before?.config ?? defaults()) },
-        after: { ...config, secretChanged: body.merchantSecret !== undefined },
+        after: { ...config, secretChanged },
       });
       return this.read(tx, tenantId);
     });
@@ -98,6 +142,10 @@ export class PayhereSettingsService {
     if (row?.secretCiphertext && row.secretNonce && row.keyId) {
       secretHint = `••••${this.secrets.open(tenantId, { secretCiphertext: row.secretCiphertext, secretNonce: row.secretNonce, keyId: row.keyId }).slice(-4)}`;
     }
-    return { ...(row?.config ?? defaults()), secretHint };
+    return {
+      ...(row?.config ?? defaults()),
+      secretHint,
+      sandboxFeesAllowed: this.config.payhereSandboxFees,
+    };
   }
 }

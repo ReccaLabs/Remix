@@ -67,6 +67,14 @@ describe('loadConfig', () => {
     expect(config.cookieSecure).toBe(true);
   });
 
+  it('lets sandbox cards pay fees outside production only, unless set', () => {
+    expect(loadConfig({}).payhereSandboxFees).toBe(true);
+    expect(loadConfig({ ...PRODUCTION }).payhereSandboxFees).toBe(false);
+    expect(loadConfig({ ...PRODUCTION, PAYHERE_SANDBOX_FEES: '' }).payhereSandboxFees).toBe(false);
+    expect(loadConfig({ ...PRODUCTION, PAYHERE_SANDBOX_FEES: 'true' }).payhereSandboxFees).toBe(true);
+    expect(loadConfig({ PAYHERE_SANDBOX_FEES: 'false' }).payhereSandboxFees).toBe(false);
+  });
+
   describe('TRUST_PROXY in production (S-07)', () => {
     it.each(['loopback', '', 'none', 'loopback, none', '127.0.0.1', '::1', '127.0.0.0/8, ::1/128'])(
       'refuses to boot with %j: every client would share the proxy IP',

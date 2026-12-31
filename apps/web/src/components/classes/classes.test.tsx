@@ -372,7 +372,7 @@ describe('ClassStudentsPanel', () => {
     await user.selectOptions(within(dialog).getByLabelText('New class'), ID(202));
     await user.click(within(dialog).getByRole('button', { name: 'Move student' }));
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(
-      'That student is already in the other class.',
+      'The student is already in the other class, or has already paid this class for that month. If it is paid, the owner must reverse the payment first.',
     );
     expect(router.refresh).not.toHaveBeenCalled();
   });

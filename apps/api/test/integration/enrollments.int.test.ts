@@ -15,6 +15,7 @@ import {
   type TenantFixture,
   type UserFixture,
 } from './support/db-app';
+import { assertLedgerInvariants, feesOf, lines } from './support/fees';
 import { api, signInStudent, staffByRole, type Api } from './support/people';
 
 /** One string column of a JSON list in a response body (supertest bodies are untyped). */
@@ -285,6 +286,30 @@ describe('enrolments and fee overrides (CLS-04) against Postgres', () => {
       expect(reopened.body.toMonth).toBeNull();
     });
 
+    it('re-opening bills the month again, at the fee of today, and it can be paid', async () => {
+      const s = await f.student(tenant, { name: 'Returning Ravi' });
+      expect((await owner().post(enrolUrl(physics), { studentIds: [s.id], fromMonth: '2026-09-01' })).status).toBe(201);
+      const [enrolment] = await rowsOf(s.id, physics);
+      const url = `${ENROLMENTS}/${enrolment?.id ?? ''}`;
+      const october = async () => (await lines(db, tenant.id)).filter((l) => l.student_id === s.id && l.month === '2026-10-01');
+      const live = async () => (await october()).filter((l) => !l.voided);
+      const [first] = await live();
+      expect(first).toBeDefined();
+      expect((await owner().patch(url, { toMonth: '2026-09-01' })).status).toBe(200);
+      expect(await live()).toHaveLength(0);
+      expect((await owner().patch(url, { feeOverrideCents: 70_000, reason: 'Came back' })).status).toBe(200);
+      expect((await owner().patch(url, { toMonth: null })).status).toBe(200);
+      const [again] = await live();
+      expect(again).toMatchObject({ amount_cents: 70_000, class_id: physics });
+      expect(again?.id).not.toBe(first?.id);
+      // The voided line stays as history; billing the month again adds nothing.
+      await feesOf(t).generateInvoices(tenant.id, '2026-10');
+      expect(await october()).toHaveLength(2);
+      await feesOf(t).recordPayment(tenant.id, { method: 'cash', amountCents: 70_000, lines: [again!.id], idempotencyKey: `reopen-${s.id}`, receivedBy: null });
+      expect(await feesOf(t).canAccess(tenant.id, s.id, physics, '2026-10-01')).toBe(true);
+      await assertLedgerInvariants(db, t, tenant);
+    });
+
     it('an enrolment that ended before this month no longer appears among the class students', async () => {
       const { id, student } = await enrolOne('Gone Gus');
       await owner().patch(`${ENROLMENTS}/${id}`, { toMonth: '2026-09-01' });
@@ -366,6 +391,29 @@ describe('enrolments and fee overrides (CLS-04) against Postgres', () => {
       });
       expect(res.body).toMatchObject({ id: old?.id, classId: chemistry, fromMonth: '2026-10-01' });
       expect(await rowsOf(s.id)).toHaveLength(1);
+    });
+
+    it('a move within the month bills the new class and unlocks only that one', async () => {
+      const s = await f.student(tenant, { name: 'Billed Bimal' });
+      const enrolled = await owner().post(enrolUrl(physics), { studentIds: [s.id], fromMonth: '2026-10-01' });
+      expect(enrolled.status).toBe(201);
+      const mine = async () => (await lines(db, tenant.id)).filter((l) => l.student_id === s.id);
+      expect(await mine()).toMatchObject([{ class_id: physics, month: '2026-10-01', voided: false }]);
+      const [old] = await rowsOf(s.id, physics);
+      expect((await owner().post(moveUrl(old?.id ?? ''), { toClassId: chemistry, fromMonth: '2026-10-01' })).status).toBe(200);
+      const after = await mine();
+      expect(after.filter((l) => l.voided)).toMatchObject([{ class_id: physics }]);
+      const live = after.filter((l) => !l.voided);
+      expect(live).toMatchObject([{ class_id: chemistry, enrollment_id: old?.id }]);
+      await feesOf(t).recordPayment(tenant.id, { method: 'cash', amountCents: live[0]!.amount_cents, lines: [live[0]!.id], idempotencyKey: `move-${s.id}`, receivedBy: null });
+      expect(await feesOf(t).canAccess(tenant.id, s.id, chemistry, '2026-10-01')).toBe(true);
+      expect(await feesOf(t).canAccess(tenant.id, s.id, physics, '2026-10-01')).toBe(false);
+
+      // Paid for chemistry now: moving back would unlock physics for that money.
+      expectProblem(await owner().post(moveUrl(old?.id ?? ''), { toClassId: physics, fromMonth: '2026-10-01' }), 409, 'CONFLICT');
+      expect(await rowsOf(s.id)).toMatchObject([{ classId: chemistry }]);
+      expect((await mine()).filter((l) => !l.voided)).toHaveLength(1);
+      await assertLedgerInvariants(db, t, tenant);
     });
 
     it('carries an end month over to the new enrolment', async () => {

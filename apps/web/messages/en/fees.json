@@ -49,10 +49,20 @@
   "allMethods": "All methods",
   "allStudents": "All students",
   "studentFilter": "Student ID",
-  "refund": "Needs refund",
+  "refund": "Needs attention",
   "anyRefund": "All payments",
-  "refundYes": "Needs refund",
-  "refundNo": "No refund needed",
+  "refundYes": "Refund or chargeback",
+  "refundNo": "No action needed",
+  "cardIssues": {
+    "refund_due": "Refund due",
+    "chargeback": "Chargeback",
+    "charged_twice": "Charged twice"
+  },
+  "cardIssueHelp": {
+    "refund_due": "{amount} of this card payment was not needed because a month was already paid. Refund it in your PayHere account.",
+    "chargeback": "The bank took this payment back. The months are still unlocked. Reverse the payment to lock them again.",
+    "charged_twice": "PayHere reported a second charge for this order. Check your PayHere account and refund one of them."
+  },
   "apply": "Apply filters",
   "clear": "Clear filters",
   "empty": "No payments yet",
@@ -249,6 +259,8 @@
     "duplicate": "Reference used before: approved for {name} on {date}.",
     "notDuplicate": "Reference not used before",
     "confirmDuplicate": "I checked: approve although the reference was used before",
+    "low": "The slip shows {written}, which is {short} less than expected. Approve still records the full expected amount.",
+    "confirmLowAmount": "I checked: approve although the slip shows less",
     "approve": "Approve",
     "reject": "Reject",
     "skip": "Skip",
@@ -272,6 +284,7 @@
       "load": "We could not load the slip queue. Try again.",
       "conflict": "This slip changed meanwhile (already reviewed, replaced or still processing). Moved on to the next one.",
       "duplicate": "Reference used before. Tick the confirmation to approve anyway.",
+      "low": "The slip shows less than expected. Tick the confirmation to approve anyway.",
       "paid": "A month of this slip is already paid. Reject the slip.",
       "network": "We could not save this review. Try again."
     }

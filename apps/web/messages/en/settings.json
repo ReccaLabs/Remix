@@ -149,6 +149,8 @@
     "sandbox": "Sandbox",
     "live": "Live",
     "enabled": "Enable card payments",
+    "sandboxBlocked": "Sandbox is for test payments only. Switch to Live before you enable card payments for students.",
+    "sandboxWarning": "Sandbox is on: test cards unlock months without any money. Use this on a test site only.",
     "lastTest": "Last test: {at} — {status}",
     "noTest": "No test payment yet.",
     "testHint": "Save changes before testing and add an email and phone to your profile. This starts a real LKR 10 checkout in the selected mode, with no delivery. A pending test has not been verified yet.",

@@ -42,6 +42,7 @@ export function PaymentDrawer({ id, owner, onClose, onChanged }: { id: string | 
         <p className="m-0 text-lg font-semibold">{current.studentName}</p>
         <p className="m-0 text-2xl font-semibold tabular-nums">{formatLKR(current.amountCents, { exact: true })}</p>
         <PaymentStatus payment={current} />
+        {current.cardIssue ? <p className="m-0 text-sm">{t(`cardIssueHelp.${current.cardIssue}`)}</p> : current.needsRefund ? <p className="m-0 text-sm">{t('cardIssueHelp.refund_due', { amount: formatLKR(current.unallocatedCents, { exact: true }) })}</p> : null}
         <dl className="grid grid-cols-2 gap-3 text-sm">
           <dt className="text-muted">{t('date')}</dt><dd className="m-0">{format.dateTime(new Date(current.receivedAt), { dateStyle: 'medium', timeZone: 'Asia/Colombo' })}</dd>
           <dt className="text-muted">{t('method')}</dt><dd className="m-0">{t(`methods.${current.method}`)}</dd>

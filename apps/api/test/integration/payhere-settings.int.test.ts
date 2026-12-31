@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { schema, withTenant, type Db } from '@remix/db';
 import { checkoutResponseSchema, payhereSettingsSchema, type StaffRole } from '@remix/types/api';
+import { APP_CONFIG, type AppConfig } from '../../src/config/config';
 import { expectProblem } from '../fixtures/problem';
 import {
   createDbTestApp,
@@ -45,6 +46,7 @@ describe('SET-02 PayHere settings against Postgres RLS', () => {
       merchantId: null,
       secretHint: null,
       lastTest: null,
+      sandboxFeesAllowed: true,
     });
     const res = await staff.owner.api.patch(PATH, {
       merchantId: '1211234',
@@ -101,6 +103,38 @@ describe('SET-02 PayHere settings against Postgres RLS', () => {
     expect((await staff.owner.api.get(PATH)).body.lastTest).toMatchObject({ status: 'pending' });
     expect(t.logs.text).not.toContain(SECRET);
     expect(JSON.stringify(await f.audits(tenant, 'settings.payhere_test'))).not.toContain(SECRET);
+  });
+  it('forgets the last test when the credentials or the mode change', async () => {
+    const lastTest = async () => ((await staff.owner.api.get(PATH)).body as { lastTest: unknown }).lastTest;
+    const test = async () => {
+      expect((await staff.owner.api.post(`${PATH}/test`)).status).toBe(200);
+    };
+    for (const change of [{ merchantSecret: SECRET }, { merchantId: '1211235' }, { mode: 'sandbox' }]) {
+      await test();
+      expect(await lastTest()).not.toBeNull();
+      expect((await staff.owner.api.patch(PATH, { enabled: true })).body.lastTest).not.toBeNull();
+      expect((await staff.owner.api.patch(PATH, change)).body.lastTest).toBeNull();
+    }
+    expect((await staff.owner.api.patch(PATH, { merchantId: '1211234', mode: 'live' })).status).toBe(200);
+  });
+  it('refuses sandbox card payments for students in production, and says so', async () => {
+    const config = t.app.get<AppConfig>(APP_CONFIG);
+    const tn = await f.tenant();
+    const owner = (await staffByRole(t, f, tn, ['owner'])).owner.api;
+    const credentials = { merchantId: '1211236', merchantSecret: SECRET };
+    config.payhereSandboxFees = false;
+    try {
+      expect((await owner.get(PATH)).body.sandboxFeesAllowed).toBe(false);
+      expectProblem(await owner.patch(PATH, { ...credentials, enabled: true }), 400, 'VALIDATION_FAILED');
+      expect((await owner.get(PATH)).body.merchantId).toBeNull();
+      expect((await owner.patch(PATH, { ...credentials, mode: 'live', enabled: true })).status).toBe(200);
+      expectProblem(await owner.patch(PATH, { mode: 'sandbox' }), 400, 'VALIDATION_FAILED');
+      // Sandbox stays available for the owner's own test payment.
+      expect((await owner.patch(PATH, { mode: 'sandbox', enabled: false })).status).toBe(200);
+      expect((await owner.post(`${PATH}/test`)).status).toBe(200);
+    } finally {
+      config.payhereSandboxFees = true;
+    }
   });
   it('requires the testing owner to have both buyer contact fields without recording a test', async () => {
     const user = await f.staff(tenant, ['owner'], { name: 'Mononym' });
