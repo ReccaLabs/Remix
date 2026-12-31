@@ -79,6 +79,18 @@ describe('queue definitions', () => {
       expect(() => prepareJob('videos', bad)).toThrow();
   });
 
+  it('keys the nightly video count by day and by the night it runs', () => {
+    const system = '00000000-0000-0000-0000-000000000000';
+    const usage = { kind: 'usage', tenantId: system, day: '2026-10-14', run: '2026-10-15' };
+    const id = (p: unknown) => prepareJob('videos', p).jobId;
+    expect(id(usage)).toBe(id({ ...usage }));
+    // A failed job stays in the queue for days; the next night must not collide with it.
+    expect(id(usage)).not.toBe(id({ ...usage, run: '2026-10-16' }));
+    expect(id({ kind: 'usage_tick', tenantId: system })).not.toBe(id({ kind: 'sweep_tick', tenantId: system }));
+    for (const bad of [{ ...usage, tenantId: TENANT }, { ...usage, day: 'yesterday' }, { kind: 'usage_tick', tenantId: TENANT }])
+      expect(() => prepareJob('videos', bad)).toThrow();
+  });
+
   it('keys tute jobs by tute, copy and ten-minute slot, and carries ids only', () => {
     const tuteId = '0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a62';
     const id = (p: unknown) => prepareJob('tutes', p).jobId;

@@ -251,3 +251,14 @@ export function tuteFile(file: File): { name: string; sizeBytes: number } {
     .trim();
   return { name: `${stem || 'tute'}.pdf`, sizeBytes: file.size };
 }
+
+/** Views mean something once students can open the lesson, or could before it changed (LES-09). */
+export const hasViews = (lesson: Pick<Lesson, 'status' | 'views'>): boolean =>
+  lesson.status === 'ready' || lesson.views > 0;
+
+/** Bytes as decimal GB, as video is sold: one decimal below 10. Null = something, but under 0.1. */
+export function videoGb(bytes: number): number | null {
+  const gb = bytes / 1e9;
+  if (gb > 0 && gb < 0.05) return null;
+  return gb < 9.95 ? Math.round(gb * 10) / 10 : Math.round(gb);
+}

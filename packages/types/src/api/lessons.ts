@@ -141,6 +141,8 @@ export const lessonSchema = z.object({
   durationSec: z.number().int().nonnegative().nullable(),
   youtubeId: z.string().nullable(),
   tute: lessonTuteSchema.nullable(),
+  /** Different students who started it (LES-09). */
+  views: z.number().int().nonnegative(),
   createdAt: isoDateTime,
 });
 export type Lesson = z.infer<typeof lessonSchema>;
@@ -228,6 +230,58 @@ export const updateLessonSchema = z
   .refine((v) => Object.values(v).some((x) => x !== undefined), 'Nothing to change');
 export type UpdateLessonRequest = z.input<typeof updateLessonSchema>;
 
+/**
+ * LES-11 — video of the whole institute in the current month (Asia/Colombo). `deliveredBytes` is
+ * null when nothing was measured yet, and complete up to and including `measuredThrough`.
+ */
+export const videoUsageSchema = z.object({
+  month: monthSchema,
+  deliveredBytes: z.number().int().nonnegative().nullable(),
+  storedBytes: z.number().int().nonnegative().nullable(),
+  measuredThrough: z.iso.date().nullable(),
+});
+export type VideoUsage = z.infer<typeof videoUsageSchema>;
+
+// ----- Watch progress (LES-09) ---------------------------------------------------------------
+
+export const MAX_POSITION_SEC = 86_400;
+
+/** Where the student is. Null (instead of this) = not started. */
+export const lessonProgressSchema = z.object({
+  positionSec: z.number().int().nonnegative(),
+  furthestSec: z.number().int().nonnegative(),
+  completedAt: isoDateTime.nullable(),
+});
+export type LessonProgress = z.infer<typeof lessonProgressSchema>;
+
+/**
+ * `positionSec` = the player's position; the first one counts as a view. `done` is "Mark as done"
+ * and its undo. A convenience the browser reports: nothing about money or attendance depends on it.
+ */
+export const saveProgressSchema = z
+  .strictObject({
+    positionSec: z.number().int().min(0).max(MAX_POSITION_SEC).optional(),
+    done: z.boolean().optional(),
+  })
+  .refine((v) => v.positionSec !== undefined || v.done !== undefined, 'Nothing to save');
+export type SaveProgressRequest = z.input<typeof saveProgressSchema>;
+
+/** Student home: the video they stopped in the middle of, if they may still watch it. */
+export const continueWatchingSchema = z.object({
+  item: z
+    .object({
+      lessonId: z.uuid(),
+      title: z.string(),
+      classId: z.uuid(),
+      className: z.string(),
+      month: monthSchema,
+      positionSec: z.number().int().positive(),
+      durationSec: z.number().int().nonnegative().nullable(),
+    })
+    .nullable(),
+});
+export type ContinueWatching = z.infer<typeof continueWatchingSchema>;
+
 // ----- Student (LES-07/08) -------------------------------------------------------------------
 
 export const myLessonsQuerySchema = z.strictObject({ month: monthSchema.optional() });
@@ -243,6 +297,7 @@ export const myLessonSummarySchema = z.object({
   locked: z.boolean(),
   /** Null while locked, like everything else that could be opened. */
   tute: myTuteSchema.nullable(),
+  progress: lessonProgressSchema.nullable(),
 });
 export type MyLessonSummary = z.infer<typeof myLessonSummarySchema>;
 
@@ -281,6 +336,7 @@ export const myLessonSchema = z.object({
   durationSec: z.number().int().nonnegative().nullable(),
   youtubeId: z.string().nullable(),
   tute: myTuteSchema.nullable(),
+  progress: lessonProgressSchema.nullable(),
   /** In this class this month. False → show "Join this class" next to a free preview (LES-07). */
   enrolled: z.boolean(),
 });

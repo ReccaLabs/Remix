@@ -225,3 +225,72 @@ export const tuteCopies = pgTable(
     check('tute_copies_object_tenant_prefix', sql`${t.objectKey} like ${t.tenantId}::text || '/%'`),
   ],
 );
+
+/** Longest position we store: a day. Anything above is a mistake, not a lesson. */
+const MAX_POSITION_SEC = 86_400;
+
+/**
+ * LES-09 — where one student is in one lesson. The row appears when they start it, so the number of
+ * rows is the lesson's view count. The position is what the browser reports: a convenience, never
+ * proof of anything (ADR 0010 §5).
+ */
+export const lessonProgress = pgTable(
+  'lesson_progress',
+  {
+    id: id(),
+    tenantId: tenantId().references(() => tenants.id, { onDelete: 'cascade' }),
+    lessonId: uuid('lesson_id').notNull(),
+    studentId: uuid('student_id').notNull(),
+    positionSec: integer('position_sec').notNull().default(0),
+    furthestSec: integer('furthest_sec').notNull().default(0),
+    completedAt: instant('completed_at'),
+    ...timestamps(),
+  },
+  (t) => [
+    unique('lesson_progress_tenant_id_id_key').on(t.tenantId, t.id),
+    // Lesson first: counting the views of a lesson uses this index too.
+    unique('lesson_progress_one_per_student').on(t.tenantId, t.lessonId, t.studentId),
+    index('lesson_progress_recent_idx').on(t.tenantId, t.studentId, t.updatedAt),
+    foreignKey({
+      name: 'lesson_progress_lesson_fk',
+      columns: [t.tenantId, t.lessonId],
+      foreignColumns: [lessons.tenantId, lessons.id],
+    }),
+    foreignKey({
+      name: 'lesson_progress_student_fk',
+      columns: [t.tenantId, t.studentId],
+      foreignColumns: [students.tenantId, students.userId],
+    }),
+    check(
+      'lesson_progress_position',
+      sql`0 <= ${t.positionSec} and ${t.positionSec} <= ${t.furthestSec} and ${t.furthestSec} <= ${sql.raw(String(MAX_POSITION_SEC))}`,
+    ),
+  ],
+);
+
+/**
+ * LES-11 — what one institute used on one day (Asia/Colombo). Null means "not measured", which is
+ * not the same as nothing. Later phases add their own columns here.
+ */
+export const usageDaily = pgTable(
+  'usage_daily',
+  {
+    id: id(),
+    tenantId: tenantId().references(() => tenants.id, { onDelete: 'cascade' }),
+    day: date('day', { mode: 'string' }).notNull(),
+    /** Bytes the video provider sent to viewers that day. */
+    videoDeliveredBytes: bigint('video_delivered_bytes', { mode: 'number' }),
+    /** Bytes of video kept at the provider when the day was counted. */
+    videoStoredBytes: bigint('video_stored_bytes', { mode: 'number' }),
+    ...timestamps(),
+  },
+  (t) => [
+    unique('usage_daily_tenant_id_id_key').on(t.tenantId, t.id),
+    unique('usage_daily_tenant_day_key').on(t.tenantId, t.day),
+    check(
+      'usage_daily_delivered_safe',
+      sql`${t.videoDeliveredBytes} between 0 and 9007199254740991`,
+    ),
+    check('usage_daily_stored_safe', sql`${t.videoStoredBytes} between 0 and 9007199254740991`),
+  ],
+);

@@ -102,6 +102,8 @@ export function mediaBusinessKey(p: z.output<typeof mediaPayload>): string {
  * ADR 0010 §3 lesson videos: `sync` re-reads one video after a webhook (`event` is the hash of the
  * webhook body, so a delivery that is repeated adds nothing), `remove` deletes the provider video
  * of a deleted lesson, and `sweep` catches whatever those two missed (the tick fans out per tenant).
+ * `usage` counts one Colombo day (LES-11): one read of the provider covers every tenant, so it runs
+ * for the system and writes each tenant's row in that tenant's own `withTenant`.
  */
 const lessonTenant = tenantId.refine((id) => id !== FEES_SYSTEM_TENANT);
 /** The ten minutes a sweep belongs to, UTC. */
@@ -120,12 +122,21 @@ export const videosPayload = z.discriminatedUnion('kind', [
     tenantId: lessonTenant,
     slot: sweepSlot,
   }),
+  z.strictObject({ kind: z.literal('usage_tick'), tenantId: z.literal(FEES_SYSTEM_TENANT) }),
+  z.strictObject({
+    kind: z.literal('usage'),
+    tenantId: z.literal(FEES_SYSTEM_TENANT),
+    day: z.iso.date(),
+    /** The date it runs on: a second try a day later is a job of its own. */
+    run: z.iso.date(),
+  }),
 ]);
 export function videosBusinessKey(p: z.output<typeof videosPayload>): string {
   if (p.kind === 'sync') return `videos:sync:${p.tenantId}:${p.lessonId}:${p.event}`;
   if (p.kind === 'remove') return `videos:remove:${p.tenantId}:${p.lessonId}`;
   if (p.kind === 'sweep') return `videos:sweep:${p.tenantId}:${p.slot}`;
-  return 'videos:sweep_tick';
+  if (p.kind === 'usage') return `videos:usage:${p.day}:${p.run}`;
+  return `videos:${p.kind}`;
 }
 
 /**

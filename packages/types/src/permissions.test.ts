@@ -24,6 +24,12 @@ describe('permissions', () => {
     }
   });
 
+  it('shows institute-wide usage to owners and admins only', () => {
+    for (const role of ['owner', 'admin'] as const) expect(can([role], 'usage.read')).toBe(true);
+    for (const role of ['teacher', 'cashier', 'gatekeeper'] as const)
+      expect(can([role], 'usage.read')).toBe(false);
+  });
+
   it('lets teachers read people and classes but not change them', () => {
     expect(can(['teacher'], 'classes.read')).toBe(true);
     expect(can(['teacher'], 'classes.write')).toBe(false);

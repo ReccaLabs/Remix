@@ -102,6 +102,8 @@ export interface World {
   /** A deleted tute without copies. */
   spareTuteId: string;
   tuteCopyId: string;
+  lessonProgressId: string;
+  usageDailyId: string;
   lessonId: string;
 }
 
@@ -351,7 +353,37 @@ const freshTuteCopy = (w: World): Row => ({
   requested_at: new Date(),
 });
 
+const freshLessonProgress = (w: World): Row => ({
+  tenant_id: w.tenantId,
+  lesson_id: w.spareLessonId,
+  student_id: w.studentUserId,
+  position_sec: 60,
+  furthest_sec: 90,
+});
+
+const freshUsageDaily = (w: World): Row => ({
+  tenant_id: w.tenantId,
+  day: '2026-10-02',
+  video_delivered_bytes: 5_000_000,
+});
+
 export const TABLES = {
+  lesson_progress: {
+    access: 'projection',
+    tenantColumn: 'tenant_id',
+    key: (w) => ({ id: w.lessonProgressId }),
+    fresh: freshLessonProgress,
+    crossTenantRefs: {
+      lesson: (a, b) => ({ ...freshLessonProgress(a), lesson_id: b.spareLessonId }),
+      student: (a, b) => ({ ...freshLessonProgress(a), student_id: b.studentUserId }),
+    },
+  },
+  usage_daily: {
+    access: 'projection',
+    tenantColumn: 'tenant_id',
+    key: (w) => ({ id: w.usageDailyId }),
+    fresh: freshUsageDaily,
+  },
   lesson_tutes: {
     access: 'projection',
     tenantColumn: 'tenant_id',
@@ -1343,7 +1375,20 @@ export async function createWorld(owner: Db, label: string, includeLedger = true
       await tx.insert(schema.lessonVideos).values({ tenantId, videoId }).returning(),
       'lesson video',
     );
+    const progress = one(
+      await tx
+        .insert(schema.lessonProgress)
+        .values({ tenantId, lessonId: lesson.id, studentId: student.id })
+        .returning(),
+      'lesson progress',
+    );
+    const usage = one(
+      await tx.insert(schema.usageDaily).values({ tenantId, day: '2026-10-01' }).returning(),
+      'usage day',
+    );
     return {
+      lessonProgressId: progress.id,
+      usageDailyId: usage.id,
       cardId: card.id,
       lessonVideoId: lessonVideo.id,
       videoId,

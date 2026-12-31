@@ -40,6 +40,7 @@ const lesson = (over: Partial<Lesson> = {}): Lesson => ({
   durationSec: 3480,
   youtubeId: null,
   tute: null,
+  views: 0,
   createdAt: '2026-10-01T00:00:00.000Z',
   ...over,
 });
@@ -107,7 +108,7 @@ describe('lessons list (9a, 9d)', () => {
     const { container } = render(
       tree({
         items: [
-          lesson({ tute: { name: 'Sound.pdf', sizeBytes: 100, status: 'ready', failure: null } }),
+          lesson({ views: 1284, tute: { name: 'Sound.pdf', sizeBytes: 100, status: 'ready', failure: null } }),
           lesson({ id: id(11), title: 'Intro', source: 'youtube', access: 'free', status: 'scheduled' }),
         ],
       }),
@@ -117,7 +118,10 @@ describe('lessons list (9a, 9d)', () => {
     expect(first).toHaveTextContent('Protected video');
     expect(first).toHaveTextContent('PDF attached');
     expect(first).toHaveTextContent('Sat, Oct 3');
+    expect(first).toHaveTextContent('1,284');
+    expect(second).toHaveTextContent('Not available yet');
     expect(second).toHaveTextContent('Scheduled');
+    expect(screen.getAllByText('1,284 views')).toHaveLength(1);
     expect(second).toHaveTextContent('Everyone (free)');
     expect(screen.getByRole('button', { name: /Doppler effect.*Ready/ })).toBeInTheDocument();
     await expectNoAxeViolations(container);

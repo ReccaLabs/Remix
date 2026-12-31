@@ -61,6 +61,11 @@ export interface VideoProvider {
   }): Promise<{ url: string; expiresAt: Date }>;
   /** Succeeds when the video is already gone. */
   deleteVideo(input: { tenantId: string; videoId: string }): Promise<void>;
+  /**
+   * Bytes sent to viewers between two instants, by video id, for the whole library: only the worker
+   * calls this, and it hands each tenant its own videos. Null when delivery is not measured here.
+   */
+  deliveredBytes(input: { from: Date; to: Date }): Promise<ReadonlyMap<string, number> | null>;
   /** Check the signature over the raw bytes, and only then read which video it is about. */
   readWebhook(input: { rawBody: Buffer; headers: IncomingHttpHeaders }): VideoWebhook;
 }

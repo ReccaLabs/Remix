@@ -21,9 +21,15 @@ import { DEFAULT_JOB_OPTIONS, FEES_SYSTEM_TENANT, JOBS_PREFIX } from '../../jobs
 import { TUTE_SCHEDULES, TuteJobRunner } from './tute-jobs';
 import { VIDEO_SCHEDULES, VideoJobRunner } from './video-jobs';
 
-const SCHEDULES = { videos: VIDEO_SCHEDULES.sweep, tutes: TUTE_SCHEDULES.sweep } as const;
+const SCHEDULES = {
+  videos: [
+    ['videos-sweep', VIDEO_SCHEDULES.sweep, 'sweep_tick'],
+    ['videos-usage', VIDEO_SCHEDULES.usage, 'usage_tick'],
+  ],
+  tutes: [['tutes-sweep', TUTE_SCHEDULES.sweep, 'sweep_tick']],
+} as const;
 
-/** Registers the `videos` and `tutes` processors and their ten-minute sweeps (ADR 0010, 0012). */
+/** Registers the `videos` and `tutes` processors and their schedules (ADR 0010, 0012). */
 @Injectable()
 class LessonJobs implements OnApplicationBootstrap, OnApplicationShutdown {
   private readonly logger = new Logger('LessonJobs');
@@ -52,11 +58,12 @@ class LessonJobs implements OnApplicationBootstrap, OnApplicationShutdown {
         queue.on('error', (error) => {
           this.logger.warn({ err: error.message }, 'Lesson scheduler error');
         });
-        await queue.upsertJobScheduler(`${name}-sweep`, SCHEDULES[name], {
-          name,
-          data: { kind: 'sweep_tick', tenantId: FEES_SYSTEM_TENANT },
-          opts: DEFAULT_JOB_OPTIONS,
-        });
+        for (const [id, when, kind] of SCHEDULES[name])
+          await queue.upsertJobScheduler(id, when, {
+            name,
+            data: { kind, tenantId: FEES_SYSTEM_TENANT },
+            opts: DEFAULT_JOB_OPTIONS,
+          });
       }
     } catch (error) {
       await this.onApplicationShutdown();

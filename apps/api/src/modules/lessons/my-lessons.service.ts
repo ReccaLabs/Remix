@@ -1,7 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { and, asc, eq, isNull, lte, type SQL } from 'drizzle-orm';
 import { schema, withTenant, type Db, type Tx } from '@remix/db';
-import type { LessonPlayback, MyClassLessonsResponse, MyLesson } from '@remix/types/api';
+import type { LessonPlayback, LessonProgress, MyClassLessonsResponse, MyLesson } from '@remix/types/api';
 import { AppException } from '../../common/errors/app-exception';
 import { monthStart } from '../../common/time/business-date';
 import { CLOCK, type Clock } from '../../common/time/clock';
@@ -12,7 +12,7 @@ import { lessonNotFound, tuteOf } from './lessons.service';
 import { watermarkPhone } from './playback';
 import { notAVideo, VideoLessonsService } from './video-lessons.service';
 
-const { classes, enrollments, lessons, lessonTutes, students, tenantUsers } = schema;
+const { classes, enrollments, lessonProgress, lessons, lessonTutes, students, tenantUsers } = schema;
 /** What a student sees of a tute; the file itself needs its own request. */
 const readyTute = { name: lessonTutes.name, sizeBytes: lessonTutes.sizeBytes };
 type Enrolment = Pick<typeof enrollments.$inferSelect, 'fromMonth' | 'toMonth'>;
@@ -21,8 +21,28 @@ const covers = (rows: readonly Enrolment[], month: string) =>
   rows.some((e) => e.fromMonth <= month && (e.toMonth === null || e.toMonth >= month));
 
 /** What a student may know about: ready, released and not deleted. */
-const published = (now: Date): SQL | undefined =>
+export const published = (now: Date): SQL | undefined =>
   and(isNull(lessons.deletedAt), eq(lessons.status, 'ready'), lte(lessons.releaseAt, now));
+
+/** Join condition: this student's own progress, never anybody else's. */
+const progressBy = (studentId: string) =>
+  and(
+    eq(lessonProgress.tenantId, lessons.tenantId),
+    eq(lessonProgress.lessonId, lessons.id),
+    eq(lessonProgress.studentId, studentId),
+  );
+
+/** The answer for a stored row; null when the student has not started (LES-09). */
+export function progressOf(
+  row: typeof lessonProgress.$inferSelect | null | undefined,
+): LessonProgress | null {
+  if (!row) return null;
+  return {
+    positionSec: row.positionSec,
+    furthestSec: row.furthestSec,
+    completedAt: row.completedAt?.toISOString() ?? null,
+  };
+}
 
 /**
  * LES-07/08 — lessons as a student sees them (ADR 0010 §2). Whether a paid month is open comes only
@@ -68,8 +88,9 @@ export class MyLessonsService {
       const unlocked = access.get(month)?.unlocked ?? false;
       const items = mine(month)
         ? await tx
-            .select({ lesson: lessons, tute: readyTute })
+            .select({ lesson: lessons, tute: readyTute, progress: lessonProgress })
             .from(lessons)
+            .leftJoin(lessonProgress, progressBy(studentId))
             .leftJoin(lessonTutes, and(tuteOf, eq(lessonTutes.status, 'ready')))
             .where(and(eq(lessons.classId, classId), eq(lessons.month, month), published(now)))
             .orderBy(asc(lessons.releaseAt), asc(lessons.id))
@@ -82,7 +103,7 @@ export class MyLessonsService {
           unlocked: access.get(m)?.unlocked ?? false,
           openCents: access.get(m)?.openCents ?? null,
         })),
-        items: items.map(({ lesson: l, tute }) => {
+        items: items.map(({ lesson: l, tute, progress }) => {
           const locked = l.access === 'paid' && !unlocked;
           return {
             id: l.id,
@@ -93,6 +114,7 @@ export class MyLessonsService {
             releaseAt: l.releaseAt.toISOString(),
             locked,
             tute: locked ? null : tute,
+            progress: locked ? null : progressOf(progress),
           };
         }),
       };
@@ -115,6 +137,10 @@ export class MyLessonsService {
             isNull(lessonTutes.deletedAt),
           ),
         );
+      const [progress] = await tx
+        .select()
+        .from(lessonProgress)
+        .where(and(eq(lessonProgress.lessonId, id), eq(lessonProgress.studentId, studentId)));
       return {
         ...klass,
         id: lesson.id,
@@ -126,6 +152,7 @@ export class MyLessonsService {
         durationSec: lesson.durationSec,
         youtubeId: lesson.youtubeId,
         tute: tute ?? null,
+        progress: progressOf(progress),
         enrolled: covers(enrolled, monthStart(now)),
       };
     });

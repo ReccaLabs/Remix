@@ -1,6 +1,7 @@
 import type { IncomingHttpHeaders } from 'node:http';
 import { z } from 'zod';
 import { assertSignedUrlTtl } from '../storage/storage.provider';
+import { readDeliveredBytes, type BunnyLogsConfig } from './bunny-logs';
 import { bunnyPlaybackToken, bunnyUploadSignature, readBunnyWebhook } from './bunny-signing';
 import {
   MAX_PLAYBACK_TTL_SEC,
@@ -25,6 +26,8 @@ export interface BunnyStreamConfig {
   readOnlyKey: string;
   /** Signs embed URLs ("Token authentication key" on the library's Security page). */
   tokenKey: string;
+  /** Reads delivered bytes (LES-11). Without it, usage stays "not measured". */
+  logs?: BunnyLogsConfig;
 }
 
 const createdSchema = z.object({ guid: z.guid() });
@@ -122,6 +125,11 @@ export class BunnyVideoProvider implements VideoProvider {
   async deleteVideo(input: { tenantId: string; videoId: string }): Promise<void> {
     const response = await this.request('delete video', 'DELETE', `/videos/${input.videoId}`);
     if (response.status !== 404 && !response.ok) throw failed('delete video', response.status);
+  }
+
+  async deliveredBytes(input: { from: Date; to: Date }): Promise<Map<string, number> | null> {
+    if (!this.config.logs) return null;
+    return readDeliveredBytes(this.config.logs, input, this.fetchImpl);
   }
 
   readWebhook(input: { rawBody: Buffer; headers: IncomingHttpHeaders }): VideoWebhook {

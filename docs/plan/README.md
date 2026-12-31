@@ -44,7 +44,7 @@ Update this table at every phase boundary (and feature statuses in 02-features.m
 | 1 | Foundation & walking skeleton | — | ✅ Done 3 Oct 2026 ([board](phase-1.md)) | weeks 1–4 |
 | 2 | People & classes | R1 | ✅ Done (#38–#42, [plan](phase-2.md)) | weeks 5–7 |
 | 3 | Money (fees, PayHere, slips, cash) | R1 | 🟡 Implementation merged; security review done and fixed (31 Dec); real PayHere sandbox payment and cashier throughput pending ([board](phase-3.md)) | weeks 8–11 |
-| 4 | Learning (protected video, tutes) | R1 | 🟡 Started: lessons core, video API, tutes API ([board](phase-4.md)) | weeks 12–14 |
+| 4 | Learning (protected video, tutes) | R1 | 🟡 Built on the mock video provider: lessons, uploads, tutes, admin screens, progress; student screens next ([board](phase-4.md)) | weeks 12–14 |
 | 5 | Live classes (Zoom) & attendance | R1 | ⬜ | weeks 15–17 |
 | 6 | Institute website, messages, reports | R1 | ⬜ | weeks 18–20 |
 | 7 | Platform admin & ReMix billing | R1 | ⬜ | weeks 21–23 |

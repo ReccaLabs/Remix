@@ -124,7 +124,7 @@ tenants ─┬─ tenant_domains (host, verified_at, primary, ssl_status)
          │
          ├─ lessons (class_id, month, title, notes, source: bunny|youtube|pdf, status, release_at, access)
          │    ├─ lesson_assets (bunny_video_id | youtube_id | file_key, duration, size)
-         │    └─ lesson_progress (student_id, position_s, completed_at) · lesson_views
+         │    └─ lesson_progress (student_id, position_sec, furthest_sec, completed_at)   ← one row = one view
          ├─ live_sessions (class_session_id, zoom_meeting_id, join_opens_at, recording_lesson_id)
          │    └─ live_registrants (student_id, registrant_id, join_url_ciphertext)
          ├─ attendance (class_session_id, student_id, source, status, joined_at, seconds_present)
@@ -132,7 +132,7 @@ tenants ─┬─ tenant_domains (host, verified_at, primary, ssl_status)
          ├─ announcements · sms_messages (status, segments, cost) · sms_wallet_ledger
          ├─ website_pages (draft jsonb, published jsonb) · website_assets
          ├─ audit_logs (actor, actor_kind, impersonated_by, action, entity, before, after, ip)
-         └─ usage_daily (active_students, video_gb, storage_gb, sms_sent)
+         └─ usage_daily (day, video_delivered_bytes, video_stored_bytes; active students and SMS come with billing)
 
 platform (no tenant_id): platform_staff · platform_sessions · plans (mirrors @remix/types) ·
   subscriptions · platform_invoices · impersonation_sessions · platform_audit_logs · leads

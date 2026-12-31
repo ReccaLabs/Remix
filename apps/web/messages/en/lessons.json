@@ -1,6 +1,8 @@
 {
   "title": "Lessons",
   "count": "{count, plural, one {# lesson} other {# lessons}}",
+  "usage": "{gb} GB video this month, counted up to {date}",
+  "usageLittle": "Less than 0.1 GB video this month, counted up to {date}",
   "countMore": "Showing the newest {count}. Use the filters to find older lessons.",
   "add": "Add lesson",
   "tableCaption": "Lessons",
@@ -30,6 +32,7 @@
   },
   "classMonth": "{className} · {month}",
   "viewsPending": "Not available yet",
+  "viewsCount": "{count, plural, one {# view} other {# views}}",
   "withTute": "PDF attached",
   "source": {
     "video": "Protected video",

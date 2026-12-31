@@ -29,6 +29,9 @@ export class UnconfiguredVideoProvider implements VideoProvider {
   deleteVideo(): Promise<never> {
     return this.unavailable();
   }
+  deliveredBytes(): Promise<null> {
+    return Promise.resolve(null);
+  }
   readWebhook(): VideoWebhook {
     return { valid: false };
   }

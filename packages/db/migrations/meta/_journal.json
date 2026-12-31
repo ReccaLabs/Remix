@@ -211,6 +211,20 @@
       "when": 1798714873596,
       "tag": "0029_lesson_tutes_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1798740810242,
+      "tag": "0030_lesson_progress_usage",
+      "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1798740810761,
+      "tag": "0031_lesson_progress_usage_rls",
+      "breakpoints": true
     }
   ]
 }

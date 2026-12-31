@@ -204,3 +204,51 @@ describe('lesson_tutes', () => {
     await rolledBack(insertAgain(sql`deleted_at = now()`));
   });
 });
+
+/** LES-09/11 (ADR 0010 §5): beyond the generated isolation suite. */
+describe('lesson_progress and usage_daily', () => {
+  const inA = (query: SQL) => withTenant(db.app, a.tenantId, (tx) => tx.execute(query));
+  const start = (position: number, furthest: number) =>
+    withTenant(db.app, a.tenantId, async (tx) => {
+      await tx.execute(sql`insert into lesson_progress (tenant_id, lesson_id, student_id, position_sec, furthest_sec)
+        values (${a.tenantId}::uuid, ${a.spareLessonId}::uuid, ${a.studentUserId}::uuid, ${position}, ${furthest})`);
+      throw new Rollback();
+    });
+
+  it('has one row per student and lesson, with a position that makes sense', async () => {
+    await rolledBack(start(10, 20));
+    await rolledBack(start(86_400, 86_400));
+    for (const [position, furthest] of [
+      [-1, 0],
+      [21, 20],
+      [0, 86_401],
+    ] as const)
+      await expectPgError(start(position, furthest), '23514');
+    await expectPgError(
+      inA(sql`insert into lesson_progress (tenant_id, lesson_id, student_id)
+        values (${a.tenantId}::uuid, ${a.lessonId}::uuid, ${a.studentUserId}::uuid)`),
+      '23505',
+    );
+  });
+
+  it('never moves to another student or lesson, and is never deleted', async () => {
+    for (const set of [sql`student_id = student_id`, sql`lesson_id = lesson_id`, sql`tenant_id = tenant_id`])
+      await expectPgError(inA(sql`update lesson_progress set ${set}`), '42501');
+    await expectPgError(inA(sql`delete from lesson_progress`), '42501');
+  });
+
+  it('counts a day once, never below zero, and keeps "not measured" apart from zero', async () => {
+    const day = (date: string, bytes: number | null) =>
+      withTenant(db.app, a.tenantId, async (tx) => {
+        await tx.execute(sql`insert into usage_daily (tenant_id, day, video_delivered_bytes)
+          values (${a.tenantId}::uuid, ${date}::date, ${bytes})`);
+        throw new Rollback();
+      });
+    await rolledBack(day('2026-10-03', null));
+    await rolledBack(day('2026-10-03', 0));
+    await expectPgError(day('2026-10-03', -1), '23514');
+    await expectPgError(day('2026-10-01', 5), '23505');
+    await expectPgError(inA(sql`update usage_daily set day = day`), '42501');
+    await expectPgError(inA(sql`delete from usage_daily`), '42501');
+  });
+});

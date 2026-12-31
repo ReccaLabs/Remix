@@ -27,6 +27,8 @@ export {
   lessonVideos,
   lessonTutes,
   tuteCopies,
+  lessonProgress,
+  usageDaily,
   lessonSource,
   lessonAccess,
   lessonStatus,

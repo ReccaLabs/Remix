@@ -2,18 +2,18 @@ import { can } from '@remix/types';
 import { buttonClass, EmptyState } from '@remix/ui';
 import { CircleAlert } from 'lucide-react';
 import { notFound } from 'next/navigation';
-import { getTranslations } from 'next-intl/server';
+import { getFormatter, getTranslations } from 'next-intl/server';
 import { LessonsPanel } from '@/components/lessons/lessons-panel';
 import { LessonsToolbar } from '@/components/lessons/lessons-toolbar';
 import { PeopleIsland } from '@/components/people/people-island';
 import { PageBody, PageTitle } from '@/components/shell/page-body';
 import { parseClassesQuery } from '@/lib/classes';
-import { hasLessonFilters, lessonMonths, parseLessonsQuery } from '@/lib/lessons';
+import { hasLessonFilters, lessonMonths, parseLessonsQuery, videoGb } from '@/lib/lessons';
 import { ADMIN_PATHS } from '@/lib/paths';
 import { currentMonth } from '@/lib/people';
 import { requireStaff } from '@/server/api';
 import { loadClasses } from '@/server/classes';
-import { loadLessons } from '@/server/lessons';
+import { loadLessons, loadVideoUsage } from '@/server/lessons';
 import { adminMetadata } from '@/server/metadata';
 
 /**
@@ -31,21 +31,36 @@ export default async function LessonsPage({
   const [params, session] = await Promise.all([searchParams, requireStaff()]);
   if (!can(session.user.roles, 'lessons.read')) notFound();
   const query = parseLessonsQuery(params);
-  const [lessons, classList, t] = await Promise.all([
+  const [lessons, classList, usage, t, format] = await Promise.all([
     loadLessons(query),
     loadClasses(parseClassesQuery({})),
+    // The whole institute's figure: owners and admins only (LES-11).
+    can(session.user.roles, 'usage.read') ? loadVideoUsage() : null,
     getTranslations('lessons'),
+    getFormatter(),
   ]);
   const month = currentMonth();
   const classes = classList.ok ? classList.data.items.map(({ id, name }) => ({ id, name })) : [];
   const count = lessons.ok ? lessons.data.items.length : 0;
 
+  const usageText = () => {
+    // Not measured is not zero: then the line only has the lessons.
+    if (!usage?.measuredThrough || usage.deliveredBytes === null) return null;
+    const date = format.dateTime(new Date(`${usage.measuredThrough}T12:00:00+05:30`), {
+      day: 'numeric',
+      month: 'short',
+      timeZone: 'Asia/Colombo',
+    });
+    const gb = videoGb(usage.deliveredBytes);
+    return gb === null ? t('usageLittle', { date }) : t('usage', { gb: format.number(gb), date });
+  };
+  const countText = lessons.ok
+    ? t(lessons.data.truncated ? 'countMore' : 'count', { count })
+    : null;
   const heading = (
     <PageTitle
       title={t('title')}
-      subtitle={
-        lessons.ok ? t(lessons.data.truncated ? 'countMore' : 'count', { count }) : undefined
-      }
+      subtitle={[countText, usageText()].filter(Boolean).join(' · ') || undefined}
     />
   );
   const toolbar = (

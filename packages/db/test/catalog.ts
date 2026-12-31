@@ -129,6 +129,8 @@ export const LEDGER_UPDATE_COLUMNS: Readonly<Record<string, readonly string[]>> 
     'removed_at',
   ],
   tute_copies: ['requested_at', 'ready_at'],
+  lesson_progress: ['position_sec', 'furthest_sec', 'completed_at'],
+  usage_daily: ['video_delivered_bytes', 'video_stored_bytes'],
 };
 
 /** RLS on, ≥1 policy, tenant_id, tenant-scoped key, owner, updated_at trigger, factory entry. */

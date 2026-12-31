@@ -7,7 +7,7 @@ import { useRouter } from 'next/navigation';
 import { useFormatter, useTranslations } from 'next-intl';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Dialog } from '@/components/people/dialog';
-import { isWorking } from '@/lib/lessons';
+import { hasViews, isWorking } from '@/lib/lessons';
 import { monthDate } from '@/lib/people';
 import { LessonCreate, type ClassChoice } from './lesson-create';
 import { LessonEditor } from './lesson-editor';
@@ -108,13 +108,16 @@ export function LessonsPanel({
       id: 'views',
       header: t('columns.views'),
       align: 'end',
-      // Numbers come with the watch statistics (LES-07).
-      cell: () => (
-        <>
-          <span aria-hidden>—</span>
-          <span className="sr-only">{t('viewsPending')}</span>
-        </>
-      ),
+      // Different students who started it (LES-09). A lesson nobody can open yet has no number.
+      cell: (l) =>
+        hasViews(l) ? (
+          format.number(l.views)
+        ) : (
+          <>
+            <span aria-hidden>—</span>
+            <span className="sr-only">{t('viewsPending')}</span>
+          </>
+        ),
     },
     {
       id: 'status',
@@ -178,6 +181,9 @@ export function LessonsPanel({
                     <span className="flex flex-wrap items-center gap-2 text-sm">
                       {source(l)}
                       <LessonStatusBadge status={l.status} />
+                      {hasViews(l) ? (
+                        <span className="text-muted">{t('viewsCount', { count: l.views })}</span>
+                      ) : null}
                     </span>
                   </span>
                   {canWrite ? (

@@ -1,6 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { and, eq, inArray, isNotNull, isNull, lt, sql } from 'drizzle-orm';
 import { schema, withTenant, type Db } from '@remix/db';
+import { addDays, calendarDate } from '../../common/time/business-date';
 import { CLOCK, type Clock } from '../../common/time/clock';
 import {
   VIDEO_PROVIDER,
@@ -10,6 +11,7 @@ import {
 import type { JobProducer } from '../../jobs/job-producer';
 import { FEES_SYSTEM_TENANT, type JobPayload } from '../../jobs/queues';
 import { DB } from '../db/db.module';
+import { countVideoUsage } from './video-usage';
 
 const { lessons, lessonVideos } = schema;
 type StoredStatus = (typeof lessons.$inferSelect)['status'];
@@ -25,6 +27,8 @@ const SWEEP_MAX_FAILURES = 3;
 
 export const VIDEO_SCHEDULES = {
   sweep: { pattern: '*/10 * * * *', tz: 'Asia/Colombo' },
+  /** After midnight, once the day is over and its last log lines have arrived. */
+  usage: { pattern: '30 2 * * *', tz: 'Asia/Colombo' },
 } as const;
 
 /**
@@ -65,14 +69,37 @@ export class VideoJobRunner {
       await this.sweep(payload.tenantId);
       return;
     }
-    if (!jobs) throw new Error('The sweep tick needs a job producer');
-    // Ticks touch no tenant rows: only the narrow tenant-id discovery function (ADR 0012).
-    const tenants = (await this.db.execute<{ id: string }>(sql`select id from public.invoice_job_tenants()`)).rows;
+    if (payload.kind === 'usage') {
+      const ids = (await this.tenants()).map((t) => t.id);
+      const { written, measured } = await countVideoUsage(this.db, this.videos, ids, payload.day);
+      if (!measured) this.logger.warn({ day: payload.day }, 'Video delivery is not measured: no log access');
+      else this.logger.log({ day: payload.day, tenants: written }, 'Video usage counted');
+      return;
+    }
+    if (!jobs) throw new Error('A tick needs a job producer');
+    if (payload.kind === 'usage_tick') {
+      const run = calendarDate(this.clock.now());
+      // Yesterday, and once more the day before in case last night failed. The logs live 3 days.
+      for (const back of [-1, -2])
+        await jobs.add('videos', {
+          kind: 'usage',
+          tenantId: FEES_SYSTEM_TENANT,
+          day: addDays(run, back),
+          run,
+        });
+      return;
+    }
+    const tenants = await this.tenants();
     const slot = `${this.clock.now().toISOString().slice(0, 15)}0`;
     for (const tenant of tenants) {
-      if (tenant.id === FEES_SYSTEM_TENANT) continue;
       await jobs.add('videos', { kind: 'sweep', tenantId: tenant.id, slot });
     }
+  }
+
+  /** Ticks touch no tenant rows: only the narrow tenant-id discovery function (ADR 0012). */
+  private async tenants(): Promise<{ id: string }[]> {
+    const { rows } = await this.db.execute<{ id: string }>(sql`select id from public.invoice_job_tenants()`);
+    return rows.filter(({ id }) => id !== FEES_SYSTEM_TENANT);
   }
 
   /** Read the video back from the provider and store its status, length and size. */

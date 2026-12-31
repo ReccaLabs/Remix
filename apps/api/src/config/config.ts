@@ -170,6 +170,12 @@ const envSchema = z
     BUNNY_STREAM_API_KEY: optional(z.string().min(16).max(256)),
     BUNNY_STREAM_READ_ONLY_KEY: optional(z.string().min(16).max(256)),
     BUNNY_STREAM_TOKEN_KEY: optional(z.string().min(16).max(256)),
+    /**
+     * LES-11 video GB per institute, read from the CDN logs. Both or none; the logs accept only the
+     * account's own API key, so set it for the worker alone. Without them usage is not measured.
+     */
+    BUNNY_LOGS_PULL_ZONE_ID: optional(z.string().regex(/^[1-9]\d{0,11}$/, 'must be the numeric pull zone id')),
+    BUNNY_LOGS_ACCOUNT_KEY: optional(z.string().min(16).max(256)),
   })
   .transform((env) => ({
     ...env,
@@ -183,6 +189,7 @@ const envSchema = z
     for (const [group, names] of [
       ['STORAGE_S3_*', STORAGE_REQUIRED],
       ['BUNNY_STREAM_*', VIDEO_REQUIRED],
+      ['BUNNY_LOGS_*', ['BUNNY_LOGS_PULL_ZONE_ID', 'BUNNY_LOGS_ACCOUNT_KEY']],
     ] as const) {
       const missing = names.filter((name) => env[name] === undefined);
       if (missing.length === 0 || missing.length === names.length) continue;
@@ -359,6 +366,9 @@ export function loadConfig(
             apiKey: e.BUNNY_STREAM_API_KEY,
             readOnlyKey: e.BUNNY_STREAM_READ_ONLY_KEY,
             tokenKey: e.BUNNY_STREAM_TOKEN_KEY,
+            ...(e.BUNNY_LOGS_PULL_ZONE_ID && e.BUNNY_LOGS_ACCOUNT_KEY
+              ? { logs: { pullZoneId: e.BUNNY_LOGS_PULL_ZONE_ID, accountKey: e.BUNNY_LOGS_ACCOUNT_KEY } }
+              : {}),
           }
         : undefined,
   };

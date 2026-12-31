@@ -58,11 +58,13 @@ import {
 } from './cards';
 import { idParamsSchema } from './common';
 import {
+  continueWatchingSchema,
   createPdfLessonSchema,
   createVideoLessonResponseSchema,
   createVideoLessonSchema,
   createYoutubeLessonSchema,
   lessonPlaybackSchema,
+  lessonProgressSchema,
   lessonSchema,
   listLessonsQuerySchema,
   listLessonsResponseSchema,
@@ -70,10 +72,12 @@ import {
   myLessonSchema,
   myLessonsQuerySchema,
   myTuteDownloadSchema,
+  saveProgressSchema,
   startTuteResponseSchema,
   tuteFileSchema,
   updateLessonSchema,
   videoUploadSchema,
+  videoUsageSchema,
 } from './lessons';
 import {
   approveSlipSchema,
@@ -539,6 +543,22 @@ export const API = {
     params: idParamsSchema,
     response: myTuteDownloadSchema,
   },
+  /** LES-09 — the access check of `myLesson`, then the position or the "done" mark. */
+  saveLessonProgress: {
+    method: 'PUT',
+    path: '/api/v1/me/lessons/:id/progress',
+    params: idParamsSchema,
+    request: saveProgressSchema,
+    response: lessonProgressSchema,
+  },
+  /** LES-09 — for the student home. */
+  continueWatching: {
+    method: 'GET',
+    path: '/api/v1/me/continue-watching',
+    response: continueWatchingSchema,
+  },
+  /** LES-11 — institute-wide, so owners and admins only. */
+  videoUsage: { method: 'GET', path: '/api/v1/admin/usage/video', response: videoUsageSchema },
 
   /** STF-01/03 */
   listTeachers: { method: 'GET', path: '/api/v1/admin/teachers', response: teachersResponseSchema },

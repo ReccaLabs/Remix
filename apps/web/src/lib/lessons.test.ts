@@ -4,6 +4,7 @@ import {
   changeIssues,
   fileSize,
   fromLocalInput,
+  hasViews,
   isWorking,
   lessonChanges,
   lessonMonths,
@@ -14,6 +15,7 @@ import {
   tuteFile,
   tuteProblem,
   valuesFromLesson,
+  videoGb,
   videoProblem,
   type LessonFormValues,
 } from './lessons';
@@ -51,6 +53,7 @@ const lesson: Lesson = {
   durationSec: 60,
   youtubeId: null,
   tute: null,
+  views: 0,
   createdAt: '2026-10-01T00:00:00.000Z',
 };
 
@@ -152,4 +155,22 @@ it('sizes and work in progress', () => {
   expect(fileSize(0)).toEqual({ value: 0, unit: 'KB' });
   expect(isWorking(lesson)).toBe(false);
   expect(isWorking({ status: 'ready', tute: { name: 'a.pdf', sizeBytes: 1, status: 'processing', failure: null } })).toBe(true);
+});
+
+describe('views and video use (LES-09, LES-11)', () => {
+  it('shows a number only for lessons students can open, or could once', () => {
+    expect(hasViews({ status: 'ready', views: 0 })).toBe(true);
+    expect(hasViews({ status: 'scheduled', views: 0 })).toBe(false);
+    expect(hasViews({ status: 'processing', views: 0 })).toBe(false);
+    expect(hasViews({ status: 'scheduled', views: 3 })).toBe(true);
+  });
+
+  it('rounds bytes to decimal GB, and does not call a little nothing', () => {
+    expect(videoGb(0)).toBe(0);
+    expect(videoGb(1)).toBeNull();
+    expect(videoGb(50_000_000)).toBe(0.1);
+    expect(videoGb(3_250_000_000)).toBe(3.3);
+    expect(videoGb(9_990_000_000)).toBe(10);
+    expect(videoGb(212_400_000_000)).toBe(212);
+  });
 });

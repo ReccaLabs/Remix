@@ -21,7 +21,8 @@ type Method =
   | 'signUpload'
   | 'getVideo'
   | 'createPlaybackUrl'
-  | 'deleteVideo';
+  | 'deleteVideo'
+  | 'deliveredBytes';
 
 const FINISHED: VideoState = { status: 'ready', durationSec: 60, sizeBytes: 1_000_000 };
 
@@ -34,6 +35,9 @@ const FINISHED: VideoState = { status: 'ready', durationSec: 60, sizeBytes: 1_00
 export class MockVideoProvider extends CallRecorder<Method> implements VideoProvider {
   /** Videos that exist, by id. */
   readonly videos = new Map<string, { tenantId: string; state: VideoState }>();
+
+  /** What {@link deliveredBytes} answers; null = not measured, as without log access. */
+  delivered: ReadonlyMap<string, number> | null = null;
 
   constructor(
     private readonly now: () => number = Date.now,
@@ -108,6 +112,11 @@ export class MockVideoProvider extends CallRecorder<Method> implements VideoProv
   async deleteVideo(input: { tenantId: string; videoId: string }): Promise<void> {
     await this.record('deleteVideo', input);
     this.videos.delete(input.videoId);
+  }
+
+  async deliveredBytes(input: { from: Date; to: Date }): Promise<ReadonlyMap<string, number> | null> {
+    await this.record('deliveredBytes', input);
+    return this.delivered;
   }
 
   readWebhook(input: { rawBody: Buffer; headers: IncomingHttpHeaders }): VideoWebhook {

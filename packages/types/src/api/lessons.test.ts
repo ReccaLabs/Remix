@@ -3,6 +3,8 @@ import {
   createPdfLessonSchema,
   createVideoLessonSchema,
   createYoutubeLessonSchema,
+  MAX_POSITION_SEC,
+  saveProgressSchema,
   TUTE_MAX_BYTES,
   tuteFileSchema,
   updateLessonSchema,
@@ -101,6 +103,22 @@ describe('video lessons (LES-02)', () => {
         createVideoLessonSchema.safeParse({ ...video, ...extra }).success,
         JSON.stringify(extra),
       ).toBe(false);
+  });
+});
+
+describe('watch progress (LES-09)', () => {
+  it('takes a position, a done mark, or both, and nothing else', () => {
+    for (const good of [{ positionSec: 0 }, { done: false }, { positionSec: MAX_POSITION_SEC, done: true }])
+      expect(saveProgressSchema.parse(good)).toEqual(good);
+    for (const bad of [
+      {},
+      { positionSec: -1 },
+      { positionSec: 0.5 },
+      { positionSec: MAX_POSITION_SEC + 1 },
+      { done: 1 },
+      { done: true, completedAt: '2026-10-01T00:00:00Z' },
+    ])
+      expect(saveProgressSchema.safeParse(bad).success, JSON.stringify(bad)).toBe(false);
   });
 });
 

@@ -21,6 +21,10 @@ import { visibleClassIds } from '../people/scope';
 
 const { classes, lessons, lessonTutes } = schema;
 
+/** LES-09 — different students who started the lesson: one progress row each. */
+const views = sql<number>`(select count(*)::int from public.lesson_progress p
+  where p.tenant_id = ${lessons.tenantId} and p.lesson_id = ${lessons.id})`;
+
 /** Join condition: the tute a lesson has now (at most one, migration 0028). */
 export const tuteOf = and(
   eq(lessonTutes.tenantId, lessons.tenantId),
@@ -222,6 +226,7 @@ export class LessonsService {
       .select({
         lesson: lessons,
         className: classes.name,
+        views,
         tute: {
           name: lessonTutes.name,
           sizeBytes: lessonTutes.sizeBytes,
@@ -238,7 +243,7 @@ export class LessonsService {
       .where(and(isNull(lessons.deletedAt), where))
       .orderBy(desc(lessons.month), desc(lessons.releaseAt), desc(lessons.id))
       .limit(limit);
-    return found.map(({ lesson, className, tute }) => ({
+    return found.map(({ lesson, className, tute, views: count }) => ({
       id: lesson.id,
       classId: lesson.classId,
       className,
@@ -252,6 +257,7 @@ export class LessonsService {
       durationSec: lesson.durationSec,
       youtubeId: lesson.youtubeId,
       tute,
+      views: count,
       createdAt: lesson.createdAt.toISOString(),
     }));
   }

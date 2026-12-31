@@ -33,7 +33,7 @@ Order: 4-A → (4-B ∥ 4-C) → (4-D ∥ 4-F) → 4-E → 4-G → 4-S.
 
 ## Needs the owner
 
-- A Bunny Stream account with a **test** and a **production** library: library id, API key, read-only API key and token key, set as environment secrets (`BUNNY_STREAM_*`, see `apps/api/.env.example`). Everything before J-06 on staging runs on the mock provider.
+- A Bunny Stream account with a **test** and a **production** library: library id, API key, read-only API key and token key, set as environment secrets (`BUNNY_STREAM_*`, see `apps/api/.env.example`). For GB per institute: logging switched on for the library's pull zone, and the account API key for the worker only (`BUNNY_LOGS_*`). Everything before J-06 on staging runs on the mock provider.
 
 ## Status
 
@@ -44,4 +44,5 @@ Order: 4-A → (4-B ∥ 4-C) → (4-D ∥ 4-F) → 4-E → 4-G → 4-S.
 | 4-B Bunny video | built on the mock provider, waiting for review and a Bunny test library ([report](reports/p4-b-bunny-video.md)) |
 | 4-C Tutes | built, API only, waiting for review ([report](reports/p4-c-pdf-tutes.md)) |
 | 4-D Admin UI | built, waiting for review ([report](reports/p4-d-lessons-ui.md)) |
-| 4-E … 4-S | waiting |
+| 4-F Progress + usage | built, waiting for review; GB needs Bunny's logs switched on ([report](reports/p4-f-progress-usage.md)) |
+| 4-E, 4-G, 4-S | waiting |

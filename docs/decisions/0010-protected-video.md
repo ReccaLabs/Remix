@@ -49,8 +49,10 @@ A `lessons` row belongs to one class and one billing month. It has a source and 
 
 ### 5. Progress and usage
 
-- `lesson_progress` has one row per student and lesson: position, furthest point, completed time. A view is a distinct student who started the lesson. The position is a convenience the client reports; nothing about money or attendance may depend on it.
-- `usage_daily` stores bytes delivered and stored per tenant per day, filled by a job from Bunny statistics.
+- `lesson_progress` has one row per student and lesson: position, furthest point, completed time. A view is a distinct student who started the lesson. The position is a convenience the client reports; nothing about money or attendance may depend on it. Saving it runs the access check of §2.
+- `usage_daily` stores bytes delivered and stored per tenant per day (Asia/Colombo). A job at 02:30 counts the day before, and tries the day before that again if it failed.
+- **Bytes come from Bunny's CDN logs, not its statistics.** The Stream API reports views and watch time but no bytes. The logs name the video in every path, so each tenant gets exactly its own. They are kept for 3 days, must be switched on for the library's pull zone, and accept only the account's own API key. That key can do anything in the Bunny account, so only the worker gets it, never the API (`BUNNY_LOGS_*`).
+- "Not measured" is stored as null, never as 0. Without log access the screens leave the figure out.
 
 ### 6. Tutes
 
@@ -75,4 +77,4 @@ A `lessons` row belongs to one class and one billing month. It has a source and 
 - A tute URL that was already issued works for up to 10 minutes after a reversal, and a downloaded copy stays with the student.
 - Playback fails closed: if Bunny or the database is down, no token is issued.
 - A token already issued stays valid until it expires, so a reversal can take up to 2 h to stop a session in progress.
-- Production needs four secrets (library API key, read-only key, token key, webhook URL registered at Bunny). Development and CI use the mock provider.
+- Production needs the library API key, read-only key and token key, the webhook address registered at Bunny, and for usage the pull zone id and account key (worker only). Development and CI use the mock provider.

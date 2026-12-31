@@ -26,6 +26,8 @@ export const PERMISSIONS = [
   // Phase 4 - lessons (ADR 0010). Teachers: only their own classes (STF-02).
   'lessons.read',
   'lessons.write',
+  // What the whole institute used (LES-11), so not for teachers.
+  'usage.read',
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
