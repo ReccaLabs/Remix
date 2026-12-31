@@ -20,6 +20,8 @@ export const TENANT_PATHS = {
 export const PORTAL_PATHS = {
   home: '/app',
   classes: '/app/classes',
+  /** One lesson. Link to it with `lessonHref` (lib/learn.ts): it needs a full page load. */
+  lessons: '/app/lessons',
   pay: '/app/pay',
   live: '/app/live',
   me: '/app/me',

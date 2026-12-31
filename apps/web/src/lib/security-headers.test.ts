@@ -84,7 +84,20 @@ describe('buildCsp upload origins (LES-02/04)', () => {
     expect(d.get('connect-src')).toEqual(["'self'", storage, video]);
     expect(d.get('img-src')).not.toContain(video);
     expect(d.get('media-src')).toEqual(["'self'"]);
-    expect(d.has('frame-src')).toBe(false);
+    expect(d.get('frame-src')).toEqual(["'none'"]);
+  });
+});
+
+describe('buildCsp frame origins (LES-06/07)', () => {
+  it('allows no iframe unless the page names whose', () => {
+    expect(directives(buildCsp({ nonce: 'n', isDev: false })).get('frame-src')).toEqual(["'none'"]);
+  });
+  it('adds them to frame-src only', () => {
+    const player = 'https://player.mediadelivery.net';
+    const d = directives(buildCsp({ nonce: 'n', isDev: false, frameOrigins: [player] }));
+    expect(d.get('frame-src')).toEqual([player]);
+    for (const [name, values] of d) if (name !== 'frame-src') expect(values, name).not.toContain(player);
+    expect(d.get('frame-ancestors')).toEqual(["'none'"]);
   });
 });
 

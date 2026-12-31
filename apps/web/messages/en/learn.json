@@ -1,0 +1,88 @@
+{
+  "class": {
+    "back": "Back to my classes",
+    "months": "Months",
+    "monthLocked": "{month}, not paid",
+    "open": "Open class",
+    "openNamed": "Open class {name}",
+    "videos": "Video lessons · {count}",
+    "tutes": "Tutes · {count}",
+    "emptyTitle": "No lessons for {month} yet",
+    "emptyBody": "Lessons appear here when your teacher publishes them.",
+    "lockedNotice": "{month} opens once the fee is paid. Card payments unlock straight away; bank slips unlock after the office checks them.",
+    "noInvoice": "{month} is locked and there is no fee to pay for it yet. Ask your institute about it.",
+    "pay": "Pay {amount} to unlock {month}",
+    "loading": "Loading the class"
+  },
+  "row": {
+    "minutes": "{minutes} min",
+    "watched": "Watched",
+    "new": "New",
+    "started": "Started",
+    "locked": "Locked",
+    "free": "Free",
+    "progress": "{at} / {total} min",
+    "progressLabel": "Watched {at} of {total} minutes",
+    "pdf": "PDF",
+    "pdfSize": "PDF · {size} {unit}",
+    "withLesson": "With {title}",
+    "notes": "Notes",
+    "notesNamed": "Notes for {title}"
+  },
+  "lesson": {
+    "crumbs": "You are here",
+    "classes": "My classes",
+    "backTo": "Back to {name}",
+    "month": "{month} · {count, plural, one {# lesson} other {# lessons}}",
+    "nowPlaying": "This lesson",
+    "nowPlayingAt": "This lesson · {at} of {total} min",
+    "markDone": "Mark as done",
+    "done": "Done",
+    "doneFailed": "We couldn't save that. Check your internet connection and try again.",
+    "notes": "Teacher notes",
+    "tute": "Tute",
+    "protected": "The video can't be downloaded, to protect your teacher's work.",
+    "free": "This lesson is a free preview.",
+    "joinTitle": "Full lessons are for enrolled students",
+    "joinFee": "{name} · {fee} / month",
+    "joinHow": "To join this class, ask {institute}. The office adds you and the lessons open here.",
+    "lockedTitle": "This lesson is locked",
+    "lockedBody": "It opens once the fee for its month is paid. Card payments unlock straight away; bank slips unlock after the office checks them.",
+    "pay": "Go to Pay",
+    "errorTitle": "We couldn't load this lesson",
+    "errorBody": "Check your internet connection and try again.",
+    "retry": "Try again"
+  },
+  "player": {
+    "loading": "Loading the video…",
+    "slow": "The video is taking long to load.",
+    "retry": "Load again",
+    "full": "Full screen",
+    "exitFull": "Leave full screen",
+    "pay": "Go to Pay",
+    "playYoutube": "Play video",
+    "youtubeNote": "Plays from YouTube",
+    "problem": {
+      "network": "We couldn't load the video. Check your internet connection and try again.",
+      "locked": "This month is not paid any more, so the video is locked.",
+      "gone": "This lesson is not available. Open it again from your class.",
+      "player": "The video stopped. Load it again to go on where you were."
+    }
+  },
+  "tute": {
+    "download": "Download",
+    "preparing": "Preparing your copy…",
+    "pay": "Go to Pay",
+    "problem": {
+      "network": "We couldn't get the PDF. Check your internet connection and try again.",
+      "locked": "This month is not paid any more, so the PDF is locked.",
+      "gone": "This PDF is not available any more."
+    }
+  },
+  "home": {
+    "continue": "Continue watching",
+    "line": "{at} of {total} min · {name} · {month}",
+    "progressLabel": "Watched {at} of {total} minutes",
+    "lineNoLength": "{at} min watched · {name} · {month}"
+  }
+}

@@ -337,6 +337,8 @@ export const myLessonSchema = z.object({
   youtubeId: z.string().nullable(),
   tute: myTuteSchema.nullable(),
   progress: lessonProgressSchema.nullable(),
+  /** Monthly fee of the class, for "Join this class" (4c). */
+  feeCents: z.number().int().nonnegative(),
   /** In this class this month. False → show "Join this class" next to a free preview (LES-07). */
   enrolled: z.boolean(),
 });

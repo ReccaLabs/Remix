@@ -23,6 +23,8 @@ export interface CspOptions {
    * origins, connect-src only.
    */
   uploadOrigins?: readonly string[];
+  /** LES-06/07: whose players a lesson page may show in an iframe. Exact origins, frame-src only. */
+  frameOrigins?: readonly string[];
 }
 
 /** 128-bit random nonce, base64. Unpredictable and unique per request. */
@@ -31,7 +33,14 @@ export function createNonce(): string {
   return btoa(String.fromCharCode(...bytes));
 }
 
-export function buildCsp({ nonce, isDev, allowPayhereCheckout = false, storageOrigin, uploadOrigins = [] }: CspOptions): string {
+export function buildCsp({
+  nonce,
+  isDev,
+  allowPayhereCheckout = false,
+  storageOrigin,
+  uploadOrigins = [],
+  frameOrigins = [],
+}: CspOptions): string {
   const n = `'nonce-${nonce}'`;
   const connect = new Set([...(storageOrigin ? [storageOrigin] : []), ...uploadOrigins]);
   const directives: Record<string, string[]> = {
@@ -49,6 +58,8 @@ export function buildCsp({ nonce, isDev, allowPayhereCheckout = false, storageOr
     'font-src': ["'self'"],
     'connect-src': ["'self'", ...connect],
     'media-src': ["'self'"],
+    // Everywhere else no page has an iframe, so none is allowed.
+    'frame-src': frameOrigins.length > 0 ? [...frameOrigins] : ["'none'"],
     'object-src': ["'none'"],
     'base-uri': ["'none'"],
     'frame-ancestors': ["'none'"],

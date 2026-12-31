@@ -127,6 +127,10 @@ export class MyLessonsService {
       const { lesson, enrolled } = await this.watchable(tx, studentId, id, now);
       const klass = await this.klass(tx, lesson.classId);
       if (!klass) throw lessonNotFound();
+      const [fee] = await tx
+        .select({ feeCents: classes.feeCents })
+        .from(classes)
+        .where(eq(classes.id, lesson.classId));
       const [tute] = await tx
         .select(readyTute)
         .from(lessonTutes)
@@ -153,6 +157,7 @@ export class MyLessonsService {
         youtubeId: lesson.youtubeId,
         tute: tute ?? null,
         progress: progressOf(progress),
+        feeCents: fee?.feeCents ?? 0,
         enrolled: covers(enrolled, monthStart(now)),
       };
     });

@@ -45,4 +45,5 @@ Order: 4-A → (4-B ∥ 4-C) → (4-D ∥ 4-F) → 4-E → 4-G → 4-S.
 | 4-C Tutes | built, API only, waiting for review ([report](reports/p4-c-pdf-tutes.md)) |
 | 4-D Admin UI | built, waiting for review ([report](reports/p4-d-lessons-ui.md)) |
 | 4-F Progress + usage | built, waiting for review; GB needs Bunny's logs switched on ([report](reports/p4-f-progress-usage.md)) |
-| 4-E, 4-G, 4-S | waiting |
+| 4-E Student UI | built on the mock player, waiting for review and a check with the real Bunny player ([report](reports/p4-e-student-lessons.md)) |
+| 4-G, 4-S | waiting |

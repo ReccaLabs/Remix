@@ -1,5 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
-import { API_PORT, DATABASE_URL, STORAGE_ORIGIN, VIDEO_UPLOAD_ORIGIN, WEB_PORT, repoRoot } from './support/env';
+import { API_PORT, DATABASE_URL, STORAGE_ORIGIN, VIDEO_PLAYER_ORIGIN, VIDEO_UPLOAD_ORIGIN, WEB_PORT, repoRoot } from './support/env';
 
 /**
  * Phase 1 and Phase 2 journeys against the real stack: browser -> built web app -> built API
@@ -100,6 +100,8 @@ export default defineConfig({
               STORAGE_ORIGIN,
               // Lesson videos: the mock provider's upload host, answered by the journey itself.
               VIDEO_UPLOAD_ORIGIN,
+              // The mock player's host: frame-src of lesson pages only.
+              VIDEO_PLAYER_ORIGIN,
             },
           },
         ],

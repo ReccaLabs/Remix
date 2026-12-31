@@ -78,9 +78,10 @@ Every journey runs in two projects: desktop Chrome and a 390 px wide Pixel-class
 | Spec | Journey |
 | --- | --- |
 | `lessons` (LES-01…05, staff side) | the teacher adds a video with a PDF, the connection drops once, the upload goes on while another admin page opens and finishes, the PDF passes the real check in real storage; then a YouTube link, filters, edit and delete. The video service is answered by the test (`page.route`), the TUS client and the CSP are real |
+| `student-lessons` (LES-06…09, student side) | a locked month shows titles and the fee but opens nothing; after a cash payment the video plays with the watermark, saves its position, goes full screen with the watermark, and "Continue watching" returns to the same second; the tute downloads as the student's own copy; YouTube is not contacted before play; unknown lessons are 404. The players are answered by the test, the CSP, storage and progress are real |
 
 These need SeaweedFS (`pnpm dev:stack` starts it; CI starts the `s3` compose service). The API and web
-servers are started with its dev-only keys (`STORAGE_S3_*`, `STORAGE_ORIGIN`, `VIDEO_UPLOAD_ORIGIN`, see `playwright.config.ts`).
+servers are started with its dev-only keys (`STORAGE_S3_*`, `STORAGE_ORIGIN`, `VIDEO_UPLOAD_ORIGIN`, `VIDEO_PLAYER_ORIGIN`, see `playwright.config.ts`).
 Fixtures in `support/money.ts` append invoice months for seeded students (each journey has its own
 student window), credit the test tenant's SMS wallet as the owner role, and undo payments through the
 owner's reversal API, so history stays append-only and a retried run starts clean. `loginStaffCached`

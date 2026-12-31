@@ -49,14 +49,18 @@ describe('parseEnv', () => {
     const origins = {
       STORAGE_ORIGIN: 'http://127.0.0.1:8333',
       VIDEO_UPLOAD_ORIGIN: 'https://video.bunnycdn.com/',
+      VIDEO_PLAYER_ORIGIN: 'https://player.mediadelivery.net/',
     };
     expect(parseEnv({ ...valid, ...origins })).toMatchObject({
       STORAGE_ORIGIN: 'http://127.0.0.1:8333',
       VIDEO_UPLOAD_ORIGIN: 'https://video.bunnycdn.com',
+      VIDEO_PLAYER_ORIGIN: 'https://player.mediadelivery.net',
     });
     expect(parseEnv({ ...valid, VIDEO_UPLOAD_ORIGIN: '' }).VIDEO_UPLOAD_ORIGIN).toBeUndefined();
+    expect(parseEnv({ ...valid, VIDEO_PLAYER_ORIGIN: '' }).VIDEO_PLAYER_ORIGIN).toBeUndefined();
     for (const bad of ['https://video.bunnycdn.com/tusupload', '*', "https: 'unsafe-inline'"])
-      expect(() => parseEnv({ ...valid, VIDEO_UPLOAD_ORIGIN: bad })).toThrow(/VIDEO_UPLOAD_ORIGIN/);
+      for (const name of ['VIDEO_UPLOAD_ORIGIN', 'VIDEO_PLAYER_ORIGIN'])
+        expect(() => parseEnv({ ...valid, [name]: bad })).toThrow(new RegExp(name));
   });
 
   it('names the broken variable in the error', () => {

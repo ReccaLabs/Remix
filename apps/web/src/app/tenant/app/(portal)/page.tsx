@@ -3,26 +3,30 @@ import type { ClassSummary } from '@remix/types/api';
 import { BookOpen, ChevronRight } from 'lucide-react';
 import Link from 'next/link';
 import { getFormatter, getLocale, getTranslations } from 'next-intl/server';
+import { ContinueWatchingCard } from '@/components/learn/continue-watching';
 import { LoadError } from '@/components/portal/load-error';
 import { PageBody } from '@/components/shell/page-body';
 import { firstName } from '@/lib/initials';
+import { classHref } from '@/lib/learn';
 import { PORTAL_PATHS } from '@/lib/paths';
 import { formatSlot, slotsToday, sortedSchedule } from '@/lib/schedule';
 import { requireStudent } from '@/server/api';
+import { loadContinueWatching } from '@/server/learn';
 import { portalMetadata } from '@/server/metadata';
 import { loadMyClasses } from '@/server/portal';
 
 /**
  * Student Home 2a/2b, Phase 1 slice: greeting, today's classes and a "Your classes" summary.
- * Live now, fees due, continue watching and teacher notices arrive with their features.
+ * Continue watching (LES-09) is on top. Live now, fees due and teacher notices arrive with their features.
  */
 
 export const generateMetadata = () => portalMetadata('home');
 
 export default async function PortalHomePage() {
   const session = await requireStudent();
-  const [result, t, format, locale] = await Promise.all([
+  const [result, watching, t, format, locale] = await Promise.all([
     loadMyClasses(),
+    loadContinueWatching(),
     getTranslations('portal'),
     getFormatter(),
     getLocale(),
@@ -43,6 +47,7 @@ export default async function PortalHomePage() {
       </div>
 
       <PageBody>
+        {watching ? <ContinueWatchingCard item={watching} /> : null}
         {!result.ok ? (
           <LoadError retryHref={PORTAL_PATHS.home} />
         ) : (
@@ -131,7 +136,7 @@ async function YourClasses({ classes, locale }: { classes: ClassSummary[]; local
             return (
               <li key={cls.id} className="border-line-soft border-b last:border-b-0">
                 <Link
-                  href={PORTAL_PATHS.classes}
+                  href={classHref(cls.id)}
                   className="text-ink hover:bg-canvas hover:text-ink flex min-h-14 items-center gap-3 px-4 py-3 hover:no-underline"
                 >
                   <span className="flex min-w-0 flex-1 flex-col">

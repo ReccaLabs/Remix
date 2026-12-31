@@ -7,6 +7,7 @@ beforeAll(() => {
   vi.stubEnv('PLATFORM_HOSTS', 'admin.localhost');
   vi.stubEnv('STORAGE_ORIGIN', 'http://127.0.0.1:8333');
   vi.stubEnv('VIDEO_UPLOAD_ORIGIN', 'https://video.bunnycdn.com');
+  vi.stubEnv('VIDEO_PLAYER_ORIGIN', 'https://player.mediadelivery.net');
 });
 
 afterEach(() => {
@@ -141,6 +142,32 @@ describe('proxy', () => {
     expect(await csp(`${tenant}/admin/lessons`)).not.toMatch(/img-src [^;]*127\.0\.0\.1/);
     for (const url of [`${tenant}/app`, `${tenant}/login`, `${tenant}/administer`, 'http://admin.localhost:3001/admin/fees'])
       expect(await csp(url)).toContain("connect-src 'self';");
+  });
+  it('allows the video players on a lesson page and on no other page (LES-06/07)', async () => {
+    const frames = async (url: string) =>
+      /frame-src [^;]*/.exec((await run(url)).headers.get('content-security-policy') ?? '')?.[0];
+    const tenant = 'http://kamalphysics.localhost:3001';
+    const id = '0193f1c2-7b1d-7c3e-9a4f-000000000001';
+    for (const path of [`/app/lessons/${id}`, `/app/lessons/${id}/`, `/app/lessons/${id}?x=1`])
+      expect(await frames(tenant + path)).toBe(
+        'frame-src https://player.mediadelivery.net https://www.youtube-nocookie.com',
+      );
+    for (const url of [
+      `${tenant}/`,
+      `${tenant}/app`,
+      `${tenant}/app/classes`,
+      `${tenant}/app/classes/${id}`,
+      `${tenant}/app/pay`,
+      `${tenant}/app/lessons`,
+      `${tenant}/app/lessons/`,
+      `${tenant}/app/lessons/${id}/more`,
+      `${tenant}/admin/lessons`,
+      `${tenant}/admin/lessons/${id}`,
+      `${tenant}/tenant/app/lessons/${id}`,
+      `http://admin.localhost:3001/app/lessons/${id}`,
+      `http://localhost:3001/app/lessons/${id}`,
+    ])
+      expect(await frames(url), url).toBe("frame-src 'none'");
   });
 });
 

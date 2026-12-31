@@ -171,3 +171,12 @@
 @utility text-pretty {
   text-wrap: pretty;
 }
+
+/* LES-06: the student's number over a video. Light text on a see-through dark label, so it can be
+   read on a bright whiteboard and on a dark scene, and the lesson still shows through. */
+@utility video-watermark {
+  color: rgb(255 255 255 / 0.85);
+  background-color: rgb(14 21 37 / 0.45);
+  border-radius: 4px;
+  padding: 1px 6px;
+}

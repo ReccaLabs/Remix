@@ -54,8 +54,9 @@ if (!existsSync(resolve(root, 'apps/api/.env'))) {
   env.STORAGE_S3_ACCESS_KEY_ID = process.env.STORAGE_S3_ACCESS_KEY_ID || 'remix_s3_dev';
   env.STORAGE_S3_SECRET_ACCESS_KEY = process.env.STORAGE_S3_SECRET_ACCESS_KEY || 'remix_s3_dev_password';
 }
-// Lesson videos: the mock provider's upload host (nothing answers there; see apps/web/.env.example).
+// Lesson videos: the mock provider's upload and player host (nothing answers there; see apps/web/.env.example).
 env.VIDEO_UPLOAD_ORIGIN = process.env.VIDEO_UPLOAD_ORIGIN || 'https://video.mock.invalid';
+env.VIDEO_PLAYER_ORIGIN = process.env.VIDEO_PLAYER_ORIGIN || 'https://video.mock.invalid';
 env.STORAGE_ORIGIN = process.env.STORAGE_ORIGIN || `http://127.0.0.1:${composePort('S3_PORT', '8333')}`;
 
 console.log(

@@ -5,6 +5,7 @@ import type common from '../../messages/en/common.json';
 import type importMessages from '../../messages/en/import.json';
 import type errors from '../../messages/en/errors.json';
 import type fees from '../../messages/en/fees.json';
+import type learn from '../../messages/en/learn.json';
 import type lessons from '../../messages/en/lessons.json';
 import type platform from '../../messages/en/platform.json';
 import type portal from '../../messages/en/portal.json';
@@ -30,6 +31,7 @@ export const NAMESPACES = [
   'classes',
   'settings',
   'fees',
+  'learn',
   'lessons',
   'uploads',
 ] as const;
@@ -50,6 +52,7 @@ export interface Messages {
   classes: typeof classes;
   settings: typeof settings;
   fees: typeof fees;
+  learn: typeof learn;
   lessons: typeof lessons;
   uploads: typeof uploads;
 }

@@ -14,6 +14,10 @@ import {
 } from '@/lib/session-refresh';
 import { getEnv, hostConfig } from '@/server/env';
 
+/** `/app/lessons/<id>`: the only pages with a video player. */
+const LESSON_PAGE = /^\/app\/lessons\/[^/]+\/?$/;
+const YOUTUBE_ORIGIN = 'https://www.youtube-nocookie.com';
+
 /**
  * Host → area routing (TEN-01) and security headers (DEVELOPMENT.md §5.3).
  *
@@ -60,6 +64,11 @@ export async function proxy(request: NextRequest) {
     uploadOrigins: tenantAdmin
       ? [env.STORAGE_ORIGIN, env.VIDEO_UPLOAD_ORIGIN].filter((origin) => origin !== undefined)
       : [],
+    // Lesson pages only, and links to them are full page loads (lib/learn.ts `lessonHref`).
+    frameOrigins:
+      decision.action === 'rewrite' && decision.area === 'tenant' && LESSON_PAGE.test(pathname)
+        ? [env.VIDEO_PLAYER_ORIGIN, YOUTUBE_ORIGIN].filter((origin) => origin !== undefined)
+        : [],
     isDev: process.env.NODE_ENV === 'development',
     hsts: process.env.NODE_ENV === 'production',
   });

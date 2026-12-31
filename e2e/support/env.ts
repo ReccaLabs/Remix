@@ -37,6 +37,8 @@ export const STORAGE_ORIGIN = `http://127.0.0.1:${composePort('S3_PORT', '8333')
 
 /** Upload host of the API's mock video provider. Nothing answers there: journeys route it. */
 export const VIDEO_UPLOAD_ORIGIN = 'https://video.mock.invalid';
+/** Its player host, shown in an iframe on lesson pages. Also answered by the journeys. */
+export const VIDEO_PLAYER_ORIGIN = 'https://video.mock.invalid';
 
 export type TenantSlug = 'kamalphysics' | 'royalscience' | 'closedacademy';
 

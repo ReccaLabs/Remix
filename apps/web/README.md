@@ -146,6 +146,8 @@ X-Frame-Options: DENY
 
 Two settings open the policy for files, each to one exact origin: `STORAGE_ORIGIN` (private storage: `/app/pay` and `/admin/fees` for slips, and `connect-src` on every tenant `/admin` page for lesson PDFs) and `VIDEO_UPLOAD_ORIGIN` (`connect-src` on every tenant `/admin` page for lesson videos). It is every admin page because moving between pages keeps the first page's policy, and an upload goes on while its owner opens another page.
 
+`VIDEO_PLAYER_ORIGIN` opens `frame-src` for the video player, together with `https://www.youtube-nocookie.com`, on `/app/lessons/<id>` only. Every other page has `frame-src 'none'`. The policy comes with a full page load, so links to and from a lesson are plain `<a>` elements (`lessonHref` in `src/lib/learn.ts`), and the lesson page has its own layout without the portal's client-side navigation.
+
 - A fresh 128-bit nonce per request; Next.js stamps it on its scripts, preloads and stylesheets. Every page is dynamically rendered (the root layout reads the request), which nonces require.
 - `style-src-attr 'unsafe-inline'`: React `style` props (the `@remix/ui` Logo geometry, the brand variables on `<html>`) are attributes, which nonces can't cover. They can't run script or use selectors; `url()` loads stay bounded by `img-src`/`font-src`. `<style>` elements still need the nonce.
 - `next dev` adds `'unsafe-eval'` (React dev tooling) and `style-src 'unsafe-inline'` (dev CSS is injected without a nonce), and drops `upgrade-insecure-requests`.

@@ -1,16 +1,23 @@
 import { formatLKR } from '@remix/types';
+import { buttonClass } from '@remix/ui';
 import type { ClassSummary } from '@remix/types/api';
 import { CalendarDays, GraduationCap, Languages, MapPin, MonitorPlay } from 'lucide-react';
+import Link from 'next/link';
 import { getLocale, getTranslations } from 'next-intl/server';
 import type { ReactNode } from 'react';
+import { classHref } from '@/lib/learn';
 import { formatSlot, sortedSchedule } from '@/lib/schedule';
 
 /**
  * One enrolled class (Student Classes 3a/3e): name, teacher, weekly times in Asia/Colombo,
- * place, medium, grade and the monthly fee. Fee status and "Open class" arrive with FEE/LES.
+ * place, medium, grade and the monthly fee. "Open class" goes to its lessons (LES-08).
  */
 export async function ClassCard({ cls }: { cls: ClassSummary }) {
-  const [t, locale] = await Promise.all([getTranslations('portal'), getLocale()]);
+  const [t, learn, locale] = await Promise.all([
+    getTranslations('portal'),
+    getTranslations('learn.class'),
+    getLocale(),
+  ]);
   const slots = sortedSchedule(cls.schedule);
 
   return (
@@ -44,6 +51,13 @@ export async function ClassCard({ cls }: { cls: ClassSummary }) {
         <span className="text-muted">{t('classes.feeLabel')}</span>
         <span className="tabular font-semibold">{formatLKR(cls.feeCents, { exact: true })}</span>
       </p>
+      <Link
+        href={classHref(cls.id)}
+        aria-label={learn('openNamed', { name: cls.name })}
+        className={buttonClass({ variant: 'secondary', size: 'lg' })}
+      >
+        {learn('open')}
+      </Link>
     </article>
   );
 }

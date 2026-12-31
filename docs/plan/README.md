@@ -1,6 +1,6 @@
 # ReMix development plan
 
-> The complete plan for building the ReMix LMS platform — from foundation to general availability and beyond. Owned by Irusha Shaveen (Recca Labs). Last updated 31 Dec 2026.
+> The complete plan for building the ReMix LMS platform — from foundation to general availability and beyond. Owned by Irusha Shaveen (Recca Labs). Last updated 1 Jan 2027.
 
 ## Read in this order
 
@@ -15,7 +15,7 @@
 | — | [reports/p3-g-payment-journeys-closeout.md](reports/p3-g-payment-journeys-closeout.md) | **19 Oct browser coverage closeout:** J-02 card payment, J-03 slip SMS, local validation and remaining Phase 3 gates |
 | — | [reports/p3-invoice-scale-2026-10-28.md](reports/p3-invoice-scale-2026-10-28.md) | **28 Oct scale verification:** 50 tenants × 2,000 students; initial generation 67.5 s, full idempotent replay 11.9 s |
 | — | [status-2026-10-05.md](status-2026-10-05.md) | Historical pause snapshot (5 Oct): what was built then, distance to R1 and how to resume |
-| — | [phase-4.md](phase-4.md) | **Current phase:** Phase 4 execution board (Lessons): tracks, migration numbers, status |
+| — | [phase-4.md](phase-4.md) | **Current phase:** Phase 4 execution board (Lessons): tracks, migration numbers, status. All screens and the API are built; journeys (4-G) and the security review (4-S) are left |
 | — | [phase-3.md](phase-3.md) | Phase 3 execution board (Money): tracks, status |
 | — | [phase-2.md](phase-2.md) | **Status report (3 Oct) and Phase 2 plan**: what is done, carry-overs, Phase 2 scope, tracks, decisions |
 | — | [phase-1-report-si.md](phase-1-report-si.md) | Phase 1 වාර්තාව සිංහලෙන් — හැදුවේ මොනවද, PRs/branches/Docker පැහැදිලි කිරීම, ඊළඟ පියවර |

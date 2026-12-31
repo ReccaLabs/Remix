@@ -6,27 +6,10 @@ import { tenantUrl, VIDEO_UPLOAD_ORIGIN } from '../support/env';
 import { hydrated } from '../support/hydration';
 import { pageApi } from '../support/money';
 import { watchPageHealth } from '../support/page-health';
+import { onePagePdf } from '../support/pdf';
 
 const CLASS = '2027 A/L Physics Theory';
 const MB = 1024 * 1024;
-
-/** The smallest PDF a reader accepts: one empty page. */
-function onePagePdf(): Buffer {
-  const objects = [
-    '<< /Type /Catalog /Pages 2 0 R >>',
-    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
-    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] >>',
-  ];
-  let body = '%PDF-1.4\n';
-  const offsets = objects.map((object, i) => {
-    const at = body.length;
-    body += `${i + 1} 0 obj\n${object}\nendobj\n`;
-    return String(at).padStart(10, '0');
-  });
-  const xref = body.length;
-  body += `xref\n0 4\n0000000000 65535 f \n${offsets.map((o) => `${o} 00000 n \n`).join('')}`;
-  return Buffer.from(`${body}trailer\n<< /Size 4 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`, 'latin1');
-}
 
 /** Answers as the video service would (TUS). The first piece fails, the last waits for `release`. */
 async function fakeVideoService(page: Page) {

@@ -52,6 +52,11 @@ export const envSchema = z.object({
    * (https://video.bunnycdn.com). Origin only; the CSP of admin pages allows exactly this.
    */
   VIDEO_UPLOAD_ORIGIN: optionalOrigin,
+  /**
+   * LES-06: origin of the video player shown in an iframe (https://player.mediadelivery.net).
+   * Origin only; the CSP of the student's lesson page allows exactly this, and no other page.
+   */
+  VIDEO_PLAYER_ORIGIN: optionalOrigin,
 });
 
 export type Env = z.output<typeof envSchema>;

@@ -285,6 +285,13 @@ describe('lessons LES-01/03/05/07/08, real Postgres RLS', () => {
       const guest = await learner(null);
       const res = myLessonSchema.strict().parse((await guest.api.get(mine(id))).body);
       expect(res).toMatchObject({ youtubeId: VIDEO, access: 'free', enrolled: false });
+      // "Join this class" names the monthly fee of that class, not of another one.
+      const [row] = await withTenant(db, tenant.id, (tx) =>
+        tx.execute<{ fee: number }>(sql`select fee_cents::int as fee from classes where id = ${chemistry}::uuid`).then((r) => r.rows));
+      expect(res.feeCents).toBe(row!.fee);
+      const cheap = await f.klass(tenant, { name: 'Cheap class', feeCents: 123_450 });
+      const cheapLesson = await youtube(cheap, { title: 'Other preview' });
+      expect((await guest.api.get(mine(cheapLesson))).body.feeCents).toBe(123_450);
       const member = await learner(chemistry);
       expect((await member.api.get(mine(id))).body.enrolled).toBe(true);
       const page = await member.api.get(classUrl(chemistry));
@@ -305,6 +312,15 @@ describe('lessons LES-01/03/05/07/08, real Postgres RLS', () => {
       expect(page.months.map((m) => m.month)).toEqual(['2026-09-01']);
       expectProblem(await me.api.get(classUrl(k, '2026-10-01')), 404, 'NOT_FOUND');
       expectProblem(await me.api.get(classUrl(k, '2026-10-05')), 400, 'VALIDATION_FAILED');
+    });
+
+    it('a free lesson stays inside its institute: no title, class or fee for a student of another one', async () => {
+      const id = await youtube(chemistry, { title: 'Free here only' });
+      const stranger = await f.student(other);
+      const theirs = api(t, other.host, await signInStudent(t, other, stranger));
+      const problem = expectProblem(await theirs.get(mine(id)), 404, 'NOT_FOUND');
+      expect(JSON.stringify(problem)).not.toMatch(/Free here only|feeCents|className/);
+      expectProblem(await theirs.get(classUrl(chemistry)), 404, 'NOT_FOUND');
     });
 
     it('students only, and only on their own host', async () => {

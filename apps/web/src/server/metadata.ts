@@ -11,12 +11,19 @@ import { getTenant } from './api';
  */
 
 export async function portalMetadata(
-  page: 'home' | 'classes' | 'pay' | 'live' | 'me',
+  page: 'home' | 'classes' | 'lesson' | 'pay' | 'live' | 'me',
 ): Promise<Metadata> {
   const tenant = await getTenant();
   if (!tenantAccess(tenant.status).studentPortal) return unavailableMetadata();
   const t = await getTranslations('portal.meta');
   return { title: t(page) };
+}
+
+/** Student layouts: never in search results, and neutral while the institute is unavailable. */
+export async function studentLayoutMetadata(): Promise<Metadata> {
+  const tenant = await getTenant();
+  if (!tenantAccess(tenant.status).studentPortal) return unavailableMetadata();
+  return { robots: { index: false, follow: false } };
 }
 
 export async function adminMetadata(
