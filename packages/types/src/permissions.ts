@@ -28,6 +28,13 @@ export const PERMISSIONS = [
   'lessons.write',
   // What the whole institute used (LES-11), so not for teachers.
   'usage.read',
+  // Phase 5 - live classes and attendance (ADR 0011). Teachers: only their own classes (STF-02), so
+  // pass the permission to `visibleClassIds`. `live.write` includes the host link of the class.
+  // Connecting Zoom and the attendance settings are `settings.manage`.
+  'live.read',
+  'live.write',
+  'attendance.read',
+  'attendance.write',
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
@@ -45,7 +52,17 @@ export const ROLE_PERMISSIONS: Readonly<Record<StaffRole, readonly Permission[]>
   // Admins run the institute day to day but cannot change staff, settings or money rules, and
   // cannot reverse payments (FEE-11: owner only).
   admin: ALL.filter((p) => !OWNER_ONLY.includes(p)),
-  teacher: ['dashboard.view', 'students.read', 'classes.read', 'lessons.read', 'lessons.write'],
+  teacher: [
+    'dashboard.view',
+    'students.read',
+    'classes.read',
+    'lessons.read',
+    'lessons.write',
+    'live.read',
+    'live.write',
+    'attendance.read',
+    'attendance.write',
+  ],
   cashier: ['dashboard.view', 'students.read', 'classes.read', 'fees.read', 'fees.collect'],
   gatekeeper: ['students.read'],
 };

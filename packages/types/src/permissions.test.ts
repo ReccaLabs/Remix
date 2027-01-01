@@ -30,6 +30,22 @@ describe('permissions', () => {
       expect(can([role], 'usage.read')).toBe(false);
   });
 
+  it('lets owners, admins and teachers run live classes and attendance, nobody else', () => {
+    for (const p of ['live.read', 'live.write', 'attendance.read', 'attendance.write'] as const) {
+      for (const role of ['owner', 'admin', 'teacher'] as const) expect(can([role], p)).toBe(true);
+      for (const role of ['cashier', 'gatekeeper'] as const) expect(can([role], p)).toBe(false);
+    }
+  });
+
+  it('keeps a teacher with a second role inside their own live classes and registers', () => {
+    for (const p of ['live.read', 'live.write', 'attendance.read', 'attendance.write'] as const) {
+      expect(isClassScoped(['teacher', 'cashier'], p)).toBe(true);
+      expect(isClassScoped(['teacher', 'gatekeeper'], p)).toBe(true);
+      expect(isClassScoped(['teacher', 'admin'], p)).toBe(false);
+      expect(isClassScoped(['cashier'], p)).toBe(false);
+    }
+  });
+
   it('lets teachers read people and classes but not change them', () => {
     expect(can(['teacher'], 'classes.read')).toBe(true);
     expect(can(['teacher'], 'classes.write')).toBe(false);

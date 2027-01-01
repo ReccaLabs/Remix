@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { attendanceTodaySchema } from './attendance';
 import { timetableSlotSchema } from './classes';
 import { brandColorSchema, LOCALES } from './tenant';
 
@@ -13,6 +14,8 @@ export const dashboardResponseSchema = z.object({
   }),
   /** CLS-06 — today in Asia/Colombo, ordered by start time. */
   todaysClasses: z.array(timetableSlotSchema),
+  /** ATT-03 — only with `attendance.read`, and then only the classes that permission reaches. */
+  attendanceToday: attendanceTodaySchema.nullish(),
 });
 export type DashboardResponse = z.infer<typeof dashboardResponseSchema>;
 

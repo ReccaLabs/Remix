@@ -27,6 +27,19 @@ import {
   updateMeSchema,
 } from './auth';
 import {
+  absentQuerySchema,
+  absentResponseSchema,
+  attendanceSettingsSchema,
+  classSessionSchema,
+  classSessionsQuerySchema,
+  classSessionsResponseSchema,
+  closeRegisterSchema,
+  markAttendanceSchema,
+  openSessionSchema,
+  registerResponseSchema,
+  updateAttendanceSettingsSchema,
+} from './attendance';
+import {
   teachersResponseSchema,
   classDetailSchema,
   classInputSchema,
@@ -79,6 +92,24 @@ import {
   videoUploadSchema,
   videoUsageSchema,
 } from './lessons';
+import {
+  cancelLiveSchema,
+  joinLiveResponseSchema,
+  listLiveQuerySchema,
+  listLiveResponseSchema,
+  liveSessionSchema,
+  myLiveQuerySchema,
+  myLiveResponseSchema,
+  scheduleLiveSchema,
+  startLiveResponseSchema,
+  updateLiveSchema,
+} from './live';
+import {
+  completeZoomConnectSchema,
+  disconnectZoomSchema,
+  startZoomConnectResponseSchema,
+  zoomConnectionSchema,
+} from './zoom';
 import {
   approveSlipSchema,
   cashPaymentSchema,
@@ -830,6 +861,154 @@ export const API = {
     method: 'POST',
     path: '/api/v1/admin/sms/wallet/top-up',
     request: smsTopUpRequestSchema,
+  },
+
+  // ----- Phase 5: live classes and attendance (ADR 0011). Permissions in ROLE_PERMISSIONS. -------
+  // Two addresses are for Zoom only and never called by this client:
+  //   GET  /api/v1/integrations/zoom/callback  the fixed OAuth redirect address on the platform host
+  //   POST /api/v1/webhooks/zoom               signed over the raw body, exempt from the CSRF guard
+
+  /** SET-04 - `settings.manage`. */
+  getZoomConnection: {
+    method: 'GET',
+    path: '/api/v1/admin/settings/zoom',
+    response: zoomConnectionSchema,
+  },
+  /** LIV-01 - a new one-time state; the browser then goes to Zoom. `settings.manage`. */
+  startZoomConnect: {
+    method: 'POST',
+    path: '/api/v1/admin/settings/zoom/connect',
+    response: startZoomConnectResponseSchema,
+  },
+  /** LIV-01 - same person, same session, unused state. 409 when Zoom is connected elsewhere. */
+  completeZoomConnect: {
+    method: 'POST',
+    path: '/api/v1/admin/settings/zoom/complete',
+    request: completeZoomConnectSchema,
+    response: zoomConnectionSchema,
+  },
+  /** LIV-09 - erases our side even when Zoom does not answer. `settings.manage`. */
+  disconnectZoom: {
+    method: 'POST',
+    path: '/api/v1/admin/settings/zoom/disconnect',
+    request: disconnectZoomSchema,
+    response: zoomConnectionSchema,
+  },
+
+  /** LIV-02 - `live.read`; teachers: own classes only. */
+  listLive: {
+    method: 'GET',
+    path: '/api/v1/admin/live',
+    query: listLiveQuerySchema,
+    response: listLiveResponseSchema,
+  },
+  /** LIV-03 - `live.write`. The first date; a repeat is filled in ahead. 409 on an overlap. */
+  scheduleLive: {
+    method: 'POST',
+    path: '/api/v1/admin/live',
+    request: scheduleLiveSchema,
+    response: liveSessionSchema,
+  },
+  getLive: {
+    method: 'GET',
+    path: '/api/v1/admin/live/:id',
+    params: idParamsSchema,
+    response: liveSessionSchema,
+  },
+  /** LIV-03 - only before the class starts. */
+  updateLive: {
+    method: 'PATCH',
+    path: '/api/v1/admin/live/:id',
+    params: idParamsSchema,
+    request: updateLiveSchema,
+    response: liveSessionSchema,
+  },
+  cancelLive: {
+    method: 'POST',
+    path: '/api/v1/admin/live/:id/cancel',
+    params: idParamsSchema,
+    request: cancelLiveSchema,
+    response: liveSessionSchema,
+  },
+  /** LIV-02 - a fresh host link. `live.write`, audited. */
+  startLive: {
+    method: 'POST',
+    path: '/api/v1/admin/live/:id/start',
+    params: idParamsSchema,
+    response: startLiveResponseSchema,
+  },
+
+  /** LIV-04 - the signed-in student's classes, without any link. */
+  myLive: {
+    method: 'GET',
+    path: '/api/v1/me/live',
+    query: myLiveQuerySchema,
+    response: myLiveResponseSchema,
+  },
+  /** LIV-05 - the only place a join link leaves the API. */
+  joinLive: {
+    method: 'POST',
+    path: '/api/v1/me/live/:id/join',
+    params: idParamsSchema,
+    response: joinLiveResponseSchema,
+  },
+
+  /** ATT-01 - sessions of a class and month. `attendance.read`; teachers: own classes only. */
+  classSessions: {
+    method: 'GET',
+    path: '/api/v1/admin/classes/:id/sessions',
+    params: idParamsSchema,
+    query: classSessionsQuerySchema,
+    response: classSessionsResponseSchema,
+  },
+  /** ATT-02 - finds or creates. `attendance.write`. */
+  openSession: {
+    method: 'POST',
+    path: '/api/v1/admin/sessions',
+    request: openSessionSchema,
+    response: classSessionSchema,
+  },
+  /** ATT-01, LIV-06 - the register of one session. `attendance.read`. */
+  getRegister: {
+    method: 'GET',
+    path: '/api/v1/admin/sessions/:id/attendance',
+    params: idParamsSchema,
+    response: registerResponseSchema,
+  },
+  /** ATT-02 - `attendance.write`, audited per change. */
+  markAttendance: {
+    method: 'PUT',
+    path: '/api/v1/admin/sessions/:id/attendance',
+    params: idParamsSchema,
+    request: markAttendanceSchema,
+    response: registerResponseSchema,
+  },
+  /** ATT-02 - the rest becomes absent. `attendance.write`. */
+  closeRegister: {
+    method: 'POST',
+    path: '/api/v1/admin/sessions/:id/attendance/close',
+    params: idParamsSchema,
+    request: closeRegisterSchema,
+    response: registerResponseSchema,
+  },
+  /** ATT-03 - `attendance.read`; teachers: own classes only. */
+  listAbsent: {
+    method: 'GET',
+    path: '/api/v1/admin/attendance/absent',
+    query: absentQuerySchema,
+    response: absentResponseSchema,
+  },
+  /** LIV-06/07 thresholds and the absent SMS. `settings.manage`. */
+  getAttendanceSettings: {
+    method: 'GET',
+    path: '/api/v1/admin/settings/attendance',
+    response: attendanceSettingsSchema,
+  },
+  updateAttendanceSettings: {
+    method: 'PATCH',
+    path: '/api/v1/admin/settings/attendance',
+    request: updateAttendanceSettingsSchema,
+    response: attendanceSettingsSchema,
   },
 } as const satisfies Record<string, EndpointDef>;
 

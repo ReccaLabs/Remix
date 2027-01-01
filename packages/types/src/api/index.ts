@@ -10,5 +10,8 @@ export * from './admin';
 export * from './fees';
 export * from './cards';
 export * from './lessons';
+export * from './attendance';
+export * from './zoom';
+export * from './live';
 export * from './routes';
 export * from './client';
