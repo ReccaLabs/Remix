@@ -135,6 +135,61 @@ describe('tute PDFs', () => {
     for (const gone of ['/EF', 'calc.exe']) expect(all).not.toContain(gone);
   });
 
+  it('refuses a file with a broken object, which would be copied as it is', async () => {
+    // pdf-lib cannot read object 5 and writes its bytes back unchanged; other readers may run it.
+    const broken = (object: string) =>
+      Buffer.from(
+        `%PDF-1.7
+1 0 obj
+<</Type/Catalog/Pages 2 0 R/Names 5 0 R>>
+endobj
+2 0 obj
+<</Type/Pages/Kids[3 0 R]/Count 1>>
+endobj
+3 0 obj
+<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]/Annots[4 0 R]>>
+endobj
+4 0 obj
+<</Type/Annot/Subtype/Link/Rect[0 0 200 200]/A 5 0 R>>
+endobj
+5 0 obj
+${object}
+endobj
+trailer
+<</Root 1 0 R/Size 6>>
+%%EOF`,
+      );
+    for (const object of [
+      '<</S/JavaScript/JS(app.alert\\(1\\))/X ]>>',
+      '<</S/Launch/F(calc.exe)/X 1.2.3.4>>',
+    ])
+      expect(await refusal(broken(object))).toBe('unreadable');
+    // The same file without the damage is fine, and loses the action.
+    const all = await objectsOf(
+      await rewritePdf({ pdf: broken('<</S/Launch/F(calc.exe)/X 1>>') }),
+    );
+    expect(all).not.toContain('calc.exe');
+  });
+
+  it('removes links that open a file on another computer', async () => {
+    const pdf = await sample((doc) => {
+      doc.getPage(0).node.set(
+        PDFName.of('Annots'),
+        doc.context.obj([
+          {
+            Type: 'Annot',
+            Subtype: 'Link',
+            Rect: [0, 0, 9, 9],
+            // Windows sends the reader's login to the server it names.
+            A: { S: 'GoToR', F: PDFString.of('//evil.example/share'), D: [0, 'Fit'] },
+          },
+        ] as never),
+      );
+    });
+    expect(await objectsOf(pdf)).toContain('evil.example');
+    expect(await objectsOf(await rewritePdf({ pdf }))).not.toContain('evil.example');
+  });
+
   it('refuses a file nested so deep that it cannot be checked', async () => {
     const pdf = await sample((doc) => {
       let inner = PDFArray.withContext(doc.context);

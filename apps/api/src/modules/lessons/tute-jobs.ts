@@ -13,7 +13,7 @@ import { FEES_SYSTEM_TENANT, type JobPayload } from '../../jobs/queues';
 import { DB } from '../db/db.module';
 import { relativeKey } from '../slips/slip-keys';
 import { watermarkPhone } from './playback';
-import { rewritePdf, TutePdfError, tuteWatermark } from './tute-pdf';
+import { checkPdf, rewritePdf, TutePdfError, tuteWatermark } from './tute-pdf';
 
 const { lessons, lessonTutes, tuteCopies, students, tenantUsers } = schema;
 type TuteRow = typeof lessonTutes.$inferSelect;
@@ -86,7 +86,7 @@ export class TuteJobRunner {
         maxBytes: TUTE_MAX_BYTES,
       });
       if (stored) {
-        const body = await rewritePdf({ pdf: stored.body });
+        const body = await checkPdf(stored.body);
         await this.storage.putObject({
           tenantId,
           key: cleanKey,

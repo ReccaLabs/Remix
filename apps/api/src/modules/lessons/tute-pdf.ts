@@ -70,6 +70,22 @@ export async function rewritePdf(
   }
 }
 
+/** A copy gets twice this; a file that needs longer here would fail for some students. */
+const TRIAL_TIMEOUT_MS = 30_000;
+
+/**
+ * Clean an upload, and prove that a student copy can be made from it. Without the trial, a file that
+ * opens but cannot be marked would be published, and every request for a copy would fail again.
+ */
+export async function checkPdf(pdf: Buffer): Promise<Buffer> {
+  const clean = await rewritePdf({ pdf });
+  await rewritePdf(
+    { pdf: clean, watermark: tuteWatermark('W'.repeat(60), 'W'.repeat(20), '077 xxx 0000') },
+    { timeoutMs: TRIAL_TIMEOUT_MS },
+  );
+  return clean;
+}
+
 /**
  * What a copy says: `Nimali Perera - BR-1042 - 077 xxx 4521`. The built-in PDF fonts know Latin
  * letters only, so a name in Sinhala or Tamil is left out; the number still names the student.

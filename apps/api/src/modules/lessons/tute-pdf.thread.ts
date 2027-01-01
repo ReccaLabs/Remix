@@ -5,6 +5,7 @@ import {
   PDFArray,
   PDFDict,
   PDFDocument,
+  PDFInvalidObject,
   PDFName,
   PDFStream,
   rgb,
@@ -36,6 +37,8 @@ const ACTIVE_ACTIONS = new Set([
   '/Movie',
   '/Sound',
   '/GoToE',
+  // Opens a file elsewhere; a network path makes Windows send the reader's login there.
+  '/GoToR',
 ]);
 const ACTIVE_KEYS = [
   'AA',
@@ -53,6 +56,8 @@ const ACTIVE_KEYS = [
 function disarm(object: PDFObject, depth = 0): void {
   // No honest file nests this deep, and what is not looked at must not pass.
   if (depth > 200) throw new Error('Nested too deep');
+  // Bytes pdf-lib could not read and would write back unchanged, scripts included.
+  if (object instanceof PDFInvalidObject) throw new Error('Unreadable object');
   if (object instanceof PDFStream) disarm(object.dict, depth + 1);
   else if (object instanceof PDFArray) for (const item of object.asArray()) disarm(item, depth + 1);
   else if (object instanceof PDFDict) {

@@ -1,4 +1,4 @@
-import { decodePDFRawStream, PDFArray, PDFDocument, PDFRawStream } from '@cantoo/pdf-lib';
+import { decodePDFRawStream, PDFArray, PDFDocument, PDFName, PDFRawStream } from '@cantoo/pdf-lib';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it } from 'vitest';
 import { createDb, withTenant, type Db } from '@remix/db';
@@ -249,6 +249,23 @@ describe('lesson tutes', () => {
       await staff.owner.api.post(`${ADMIN}/${id}/tute/submit`);
       await t.jobs.drain();
       expect((await lessonOf(id)).status).toBe('ready');
+    });
+
+    it('refuses a PDF that could never be marked, instead of leaving students waiting', async () => {
+      // A page without a size opens, but nothing can be drawn on it.
+      const doc = await PDFDocument.load(pdf);
+      doc.getPage(0).node.delete(PDFName.of('MediaBox'));
+      const { id } = await ready(
+        physics,
+        {},
+        staff.owner.api,
+        tenant,
+        Buffer.from(await doc.save()),
+      );
+      expect(await lessonOf(id)).toMatchObject({
+        status: 'failed',
+        tute: { status: 'failed', failure: 'unreadable' },
+      });
     });
 
     it('says so when nothing was uploaded', async () => {
