@@ -10,7 +10,7 @@ import { deliveredSms, smsOffset } from '../support/mock-sms';
 async function viewportChecks(page: Page, screenshot: (name: string) => string) {
   for (const width of [390, 768, 1024, 1440]) {
     await page.setViewportSize({ width, height: 900 });
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     await page.screenshot({ path: screenshot(`fees-${width}.png`), fullPage: true });
   }
   await expectNoSeriousA11yViolations(page);

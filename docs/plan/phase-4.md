@@ -27,7 +27,7 @@ Order: 4-A → (4-B ∥ 4-C) → (4-D ∥ 4-F) → 4-E → 4-G → 4-S.
 ## Exit criteria (from the roadmap)
 
 - [ ] J-06 green with real Bunny in staging (test library), token auth and referrer lock on
-- [ ] An unpaid student cannot get a playback token or tute URL from the API (J-05 extended)
+- [x] An unpaid student cannot get a playback token or tute URL from the API (J-05 extended; `e2e/tests/locked-months.spec.ts`, 1 Jan 2027)
 - [ ] Player works at 360 px on a low-end Android over throttled 3G (manual test recorded)
 - [ ] GB delivered tracked per tenant per day
 
@@ -46,4 +46,5 @@ Order: 4-A → (4-B ∥ 4-C) → (4-D ∥ 4-F) → 4-E → 4-G → 4-S.
 | 4-D Admin UI | built, waiting for review ([report](reports/p4-d-lessons-ui.md)) |
 | 4-F Progress + usage | built, waiting for review; GB needs Bunny's logs switched on ([report](reports/p4-f-progress-usage.md)) |
 | 4-E Student UI | built on the mock player, waiting for review and a check with the real Bunny player ([report](reports/p4-e-student-lessons.md)) |
-| 4-G, 4-S | waiting |
+| 4-G Journeys | built: J-05 extended, J-06 on the mock provider, 360 px check; waiting for review. J-06 with real Bunny and the test on a real phone are open ([report](reports/p4-g-journeys.md)) |
+| 4-S | waiting |

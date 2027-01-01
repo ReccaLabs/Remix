@@ -33,6 +33,8 @@ export default defineConfig({
   projects: [
     {
       name: 'chromium',
+      // Touch sizes apply only where the pointer is a finger.
+      testIgnore: /phone-360\.spec/,
       use: {
         ...devices['Desktop Chrome'],
         extraHTTPHeaders: { 'x-forwarded-for': '10.20.0.1' },

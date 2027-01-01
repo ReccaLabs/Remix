@@ -25,12 +25,14 @@ type Method =
   | 'deliveredBytes';
 
 const FINISHED: VideoState = { status: 'ready', durationSec: 60, sizeBytes: 1_000_000 };
+const ENCODING: VideoState = { status: 'processing', durationSec: null, sizeBytes: null };
 
 /**
  * In-memory {@link VideoProvider}. Tests move a video along with {@link set}.
  *
- * `simulate` (local development) keeps no state, because the API and the worker are separate
- * processes there: every video counts as uploaded and encoded the first time someone asks.
+ * `simulate` (local development): a video is being encoded the first time someone asks, and finished
+ * from then on. A video this process did not create counts as finished at once, because the API and
+ * the worker are separate processes there and a restart forgets everything.
  */
 export class MockVideoProvider extends CallRecorder<Method> implements VideoProvider {
   /** Videos that exist, by id. */
@@ -90,8 +92,11 @@ export class MockVideoProvider extends CallRecorder<Method> implements VideoProv
 
   async getVideo(input: { tenantId: string; videoId: string }): Promise<VideoState | null> {
     await this.record('getVideo', input);
-    if (this.options.simulate) return FINISHED;
-    return this.videos.get(input.videoId)?.state ?? null;
+    const video = this.videos.get(input.videoId);
+    if (!this.options.simulate) return video?.state ?? null;
+    if (video?.state.status !== 'waiting') return FINISHED;
+    video.state = ENCODING;
+    return ENCODING;
   }
 
   async createPlaybackUrl(input: {

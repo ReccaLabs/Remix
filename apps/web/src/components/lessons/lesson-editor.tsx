@@ -42,7 +42,7 @@ export function LessonEditor({
   const t = useTranslations('lessons');
   return (
     <div className="flex flex-col gap-5">
-      <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
+      <dl className="m-0 grid grid-cols-[auto_1fr] items-baseline gap-x-4 gap-y-1.5 text-sm">
         <dt className="text-muted">{t('edit.class')}</dt>
         <dd className="m-0 min-w-0 break-words">{lesson.className}</dd>
         <dt className="text-muted">{t('edit.source')}</dt>
@@ -55,7 +55,7 @@ export function LessonEditor({
                 href={`https://www.youtube.com/watch?v=${encodeURIComponent(lesson.youtubeId)}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="text-brand inline-flex items-center gap-1 underline"
+                className="text-brand pointer-coarse:min-h-11 inline-flex items-center gap-1 underline"
               >
                 {t('edit.openYoutube')}
                 <ExternalLink aria-hidden size={14} />

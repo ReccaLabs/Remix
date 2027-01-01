@@ -1,4 +1,4 @@
-# @remix/e2e — Playwright journeys for Phases 1 and 2
+# @remix/e2e — Playwright journeys for Phases 1 to 4
 
 End-to-end smoke tests against the **real stack**: Chromium → the built web app (`next start`) →
 the built API (`node apps/api/dist/main.js`) → Postgres 18 with row-level security and the dev
@@ -50,7 +50,8 @@ A second stack beside your dev one: `COMPOSE_PROJECT_NAME=remix-e2e` plus other 
 
 Hosts: `kamalphysics.localhost:3001`, `royalscience.localhost:3001`,
 `closedacademy.localhost:3001` (Chromium resolves `*.localhost` to loopback itself, no hosts file).
-Every journey runs in two projects: desktop Chrome and a 390 px wide Pixel-class phone.
+Every journey runs in two projects: desktop Chrome and a 390 px wide Pixel-class phone. Only
+`phone-360` is for the phone project alone, because touch sizes apply where the pointer is a finger.
 
 | Spec | Journey |
 | --- | --- |
@@ -71,7 +72,7 @@ Every journey runs in two projects: desktop Chrome and a 390 px wide Pixel-class
 | `cash-manual` (J-04) | cashier takes cash for two months, sees the change, opens the receipt print view, the receipt PDF link serves a PDF, the receipt SMS reaches the guardian through the mock gateway and the wallet is debited once; the student sees the payment |
 | `bank-slips` (J-03) | student uploads a slip photo straight to SeaweedFS; the cashier works the queue with the keyboard (S skip, R reject with a reason, A approve); the student sees the reason, resends, and the approved months unlock; rejection/approval SMS reach the correct recipient, have sent message rows, and replay neither sends nor debits again |
 | `invoices-reminders` (J-09) | overdue filter on the Invoices tab, "Send reminder SMS to N unpaid", cost preview, queued count, wallet debited exactly the previewed cost, an identical replay charges nothing; a cashier has no SMS controls |
-| `locked-months` (J-05, Phase 3 part) | unpaid months are listed unpaid and locked by the unlock rule, a student is refused every staff money action, paying one month unlocks only that month, a reversal locks it again. The playback-token and Zoom-join half is a `test.fixme` until Phases 4-5 |
+| `locked-months` (J-05, Phase 3 part) | unpaid months are listed unpaid and locked by the unlock rule, a student is refused every staff money action, paying one month unlocks only that month, a reversal locks it again. The lesson part is described below; the Zoom-join part is a `test.fixme` until Phase 5 |
 
 ## Phase 4 lesson journeys
 
@@ -79,11 +80,19 @@ Every journey runs in two projects: desktop Chrome and a 390 px wide Pixel-class
 | --- | --- |
 | `lessons` (LES-01…05, staff side) | the teacher adds a video with a PDF, the connection drops once, the upload goes on while another admin page opens and finishes, the PDF passes the real check in real storage; then a YouTube link, filters, edit and delete. The video service is answered by the test (`page.route`), the TUS client and the CSP are real |
 | `student-lessons` (LES-06…09, student side) | a locked month shows titles and the fee but opens nothing; after a cash payment the video plays with the watermark, saves its position, goes full screen with the watermark, and "Continue watching" returns to the same second; the tute downloads as the student's own copy; YouTube is not contacted before play; unknown lessons are 404. The players are answered by the test, the CSP, storage and progress are real |
+| `locked-months` (J-05, lesson part, API level) | for a paid lesson in a locked month an unpaid student gets 403 `PAYMENT_REQUIRED` for the playback pass, the tute and saving progress; all three work after a cash payment and are refused again after the reversal. A student of another institute always gets 404, a visitor without a session 401 |
+| `video-lesson` (J-06) | the teacher uploads a video on the admin screen, the list shows Processing, a webhook with a wrong signature changes nothing, the signed one makes it Ready and the open list shows it by itself; a paid student sees the watermark, watches, leaves and comes back to the same second |
+| `phone-360` (phone only) | every student page and every admin Lessons screen at 360 px: nothing sticks out sideways, touch targets are at least 44 px, axe is clean, one picture of each in `test-results/` |
+
+What the lesson journeys share is in `support/lessons.ts` (the stand-in upload host and player, the
+signed webhook, adding and deleting lessons) and `support/look.ts` (the checks per width). The mock
+video provider says "processing" the first time the API asks about a video and "ready" the next time;
+the API asks only after a webhook or "Check again". A journey never sets a status in the database.
 
 These need SeaweedFS (`pnpm dev:stack` starts it; CI starts the `s3` compose service). The API and web
 servers are started with its dev-only keys (`STORAGE_S3_*`, `STORAGE_ORIGIN`, `VIDEO_UPLOAD_ORIGIN`, `VIDEO_PLAYER_ORIGIN`, see `playwright.config.ts`).
 Fixtures in `support/money.ts` append invoice months for seeded students (each journey has its own
-student window), credit the test tenant's SMS wallet as the owner role, and undo payments through the
+student window, see below), credit the test tenant's SMS wallet as the owner role, and undo payments through the
 owner's reversal API, so history stays append-only and a retried run starts clean. `loginStaffCached`
 reuses one real sign-in per staff account, because the login limiter allows five a minute.
 Do not put `extraHTTPHeaders` on a context that uploads to the bucket: the header would join the
@@ -96,6 +105,12 @@ decrypting existing secrets. External-stack runs need an API with an integration
 The provider signature is built independently in the test; the submitted browser form is checked
 against the persisted order and the real status API. This provides deterministic browser coverage, not evidence of a live PayHere sandbox
 transaction; a real sandbox payment with public callbacks remains a separate Phase 3 gate.
+
+**Student windows** (`prepareStudents({ from })`, 30 numbers each, desktop/phone): 1700/1730 invoices,
+1760/1790 locked months, 1820/1850 bank slips, 1880/1910 PayHere, 1940/1970 student lessons, 2000/2030
+locked lessons, 2060/2090 J-06, 2120 the 360 px check (phone). Cash uses 1530/1550, the Phase 2 closeout
+1501 to 1522. The next free one is 2150. Use a fresh database when the month changes: several journeys
+add this month and the next one, and last month's run leaves a third open month.
 
 ## Rules for new journeys
 

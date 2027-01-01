@@ -15,7 +15,7 @@ const lkrToCents = (text: string): number => Math.round(Number(text.replace(/[^0
 async function noHorizontalScroll(page: Page, screenshot: (name: string) => string, label: string) {
   for (const width of [390, 768, 1024, 1440]) {
     await page.setViewportSize({ width, height: 900 });
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     await page.screenshot({ path: screenshot(`${label}-${width}.png`), fullPage: true });
   }
 }

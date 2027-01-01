@@ -1,4 +1,5 @@
-import type { Page } from '@playwright/test';
+import { randomUUID } from 'node:crypto';
+import { expect, type Page } from '@playwright/test';
 import { createOwnerDb, creditSmsWallet, schema, withTenant, type Tx } from '../../packages/db/src';
 import { DATABASE_URL } from './env';
 
@@ -119,6 +120,14 @@ export async function prepareStudents(opts: { from: number; count: number; month
     if (found.length < opts.count) throw new Error(`Only ${found.length} of ${opts.count} seeded students fit the money journey (from ${opts.from})`);
     return found;
   });
+}
+
+/** Pay these months in cash through the staff API (all the prepared ones by default). */
+export async function payCash(staff: Page, student: JourneyStudent, lineIds: readonly string[] = student.lineIds): Promise<void> {
+  const paid = await pageApi(staff, 'POST', '/api/v1/admin/payments/cash', {
+    studentId: student.studentId, lineIds, cashReceivedCents: student.feeCents * lineIds.length, idempotencyKey: randomUUID(),
+  });
+  expect(paid.status, JSON.stringify(paid.body)).toBe(200);
 }
 
 /**

@@ -1,17 +1,19 @@
 import { randomUUID } from 'node:crypto';
-import { expect, test } from '@playwright/test';
-import { KAMAL, PASSWORD } from '../support/accounts';
+import { expect, test, type Page } from '@playwright/test';
+import { KAMAL, PASSWORD, royalStudent } from '../support/accounts';
 import { loginStaffCached, loginStudentOnAnyDevice } from '../support/auth';
 import { expectNoSeriousA11yViolations } from '../support/axe';
 import { tenantUrl } from '../support/env';
-import { colomboMonth, monthUnlocked, pageApi, prepareStudents, reversePaymentsFor } from '../support/money';
+import { addReadyVideo, attachTute, deleteLessons } from '../support/lessons';
+import { colomboMonth, monthUnlocked, pageApi, payCash, prepareStudents, reversePaymentsFor } from '../support/money';
+import { onePagePdf } from '../support/pdf';
 
 /**
- * J-05, the part Phase 3 can prove (docs/plan/04-quality.md, ADR 0008 section 3): an unpaid student
+ * J-05, the money part (docs/plan/04-quality.md, ADR 0008 section 3): an unpaid student
  * sees the months as unpaid, the unlock rule says "locked" until the allocations cover the line,
  * paying one month unlocks exactly that month, a reversal locks it again, and the API refuses the
- * student every staff-only money action. Playback tokens and Zoom joins do not exist until
- * Phases 4-5; their half of J-05 is the fixme below.
+ * student every staff-only money action. Lessons are the next test; Zoom joins do not exist until
+ * Phase 5, see the fixme below.
  */
 test('J-05 FEE rule 2: unpaid months are locked, paying one unlocks only that month, a student cannot self-serve', async ({ browser, page }, info) => {
   const mobile = info.project.name === 'mobile-chrome';
@@ -79,9 +81,96 @@ test('J-05 FEE rule 2: unpaid months are locked, paying one unlocks only that mo
   }
 });
 
-// Phases 4-5 (LES-07/08 playback tokens, LIV zoom join): an unpaid student must also get a 403 for a
-// video playback token and a Zoom join URL. Neither endpoint exists yet, so there is nothing to call;
-// enable this when they land and assert 403 for the locked month and 200 after payment.
-test.fixme('J-05 (Phases 4-5): unpaid student cannot fetch a video playback token or a Zoom join URL', async () => {
-  // Intentionally empty until Phase 4 (lessons, playback tokens) and Phase 5 (live classes) ship.
+/**
+ * J-05, the lesson part (ADR 0010 section 2), at API level. The three things that give a student
+ * something (a playback pass, a tute link, a saved position) run one access check, so they must
+ * answer alike: 403 PAYMENT_REQUIRED for a locked month of their own class, 404 where the lesson is
+ * none of their business, 401 without a session. Every answer is checked for leaked ids and links.
+ */
+test('J-05 LES-04/06/09: a locked lesson gives no playback pass, tute link or progress until the month is paid, and again after a reversal', async ({ browser, page: staff }, info) => {
+  test.slow();
+  const mobile = info.project.name === 'mobile-chrome';
+  const month = colomboMonth(0);
+  const [student] = await prepareStudents({ from: mobile ? 2030 : 2000, count: 1, months: [month] });
+  if (!student) throw new Error('No journey student');
+  const made: string[] = [];
+  const open = async (n: number) => {
+    const context = await browser.newContext({ ...info.project.use, extraHTTPHeaders: { 'x-forwarded-for': `10.43.${n}.${mobile ? 2 : 1}` } });
+    return context.newPage();
+  };
+  const mine = await open(0);
+  const elsewhere = await open(1);
+  const visitor = await open(2);
+  try {
+    await loginStaffCached(staff, 'kamalphysics', KAMAL.email, PASSWORD, KAMAL.seedPhone);
+    await reversePaymentsFor(staff, student.studentId, student.lineIds, 'J-05 lesson reset');
+    const lessonId = await addReadyVideo(staff, { classId: student.classId, month, title: `J05 ${Date.now()}`, notes: 'Secret notes' });
+    made.push(lessonId);
+    await attachTute(staff, lessonId, 'Locked.pdf', onePagePdf());
+
+    const lesson = `/api/v1/me/lessons/${lessonId}`;
+    type Answer = { status: number; body: { code?: string } };
+    /** The three requests, by name, as `status code`. */
+    const ask = async (who: Page) => {
+      const answers: Record<string, Answer> = {
+        playback: await pageApi(who, 'POST', `${lesson}/playback`, {}),
+        tute: await pageApi(who, 'POST', `${lesson}/tute`, {}),
+        progress: await pageApi(who, 'PUT', `${lesson}/progress`, { positionSec: 42 }),
+      };
+      return answers;
+    };
+    const expectRefused = async (who: Page, status: number, code: string) => {
+      const answers = await ask(who);
+      for (const [name, { status: got, body }] of Object.entries(answers)) {
+        expect({ name, status: got, code: body.code }).toEqual({ name, status, code });
+        expect(JSON.stringify(body), name).not.toMatch(/token=|X-Amz|Secret|Locked\.pdf/i);
+      }
+    };
+
+    await loginStudentOnAnyDevice(mine, 'kamalphysics', student.phone.replace('+94', '0'), PASSWORD);
+    await loginStudentOnAnyDevice(elsewhere, 'royalscience', royalStudent(1, info.project.name), PASSWORD);
+    await visitor.goto(tenantUrl('kamalphysics', '/login'));
+
+    // Not paid.
+    expect(await monthUnlocked(student.studentId, student.classId, month)).toBe(false);
+    await expectRefused(mine, 403, 'PAYMENT_REQUIRED');
+    // Another institute does not know the lesson; a visitor is not asked about it.
+    await expectRefused(elsewhere, 404, 'NOT_FOUND');
+    await expectRefused(visitor, 401, 'UNAUTHENTICATED');
+
+    // Paid: all three work, and the refused position was not kept.
+    await payCash(staff, student);
+    const opened = await pageApi<{ progress: unknown }>(mine, 'GET', lesson);
+    expect(opened).toMatchObject({ status: 200, body: { progress: null } });
+    const pass = await pageApi<{ url: string; watermark: string }>(mine, 'POST', `${lesson}/playback`, {});
+    expect(pass.status).toBe(200);
+    expect(pass.body.url).toMatch(/[?&]token=/);
+    expect(pass.body.watermark).toContain(student.studentNo);
+    // The copy is made on request, so the first answers may be "preparing".
+    const tute = () => pageApi<{ state: string; url?: string }>(mine, 'POST', `${lesson}/tute`, {});
+    await expect.poll(async () => (await tute()).body.state, { timeout: 30_000 }).toBe('ready');
+    const file = await fetch((await tute()).body.url!);
+    expect(Buffer.from(await file.arrayBuffer()).subarray(0, 5).toString()).toBe('%PDF-');
+    const saved = await pageApi(mine, 'PUT', `${lesson}/progress`, { positionSec: 42 });
+    expect(saved).toMatchObject({ status: 200, body: { positionSec: 42 } });
+
+    // Payment changes nothing for the other two.
+    await expectRefused(elsewhere, 404, 'NOT_FOUND');
+    await expectRefused(visitor, 401, 'UNAUTHENTICATED');
+
+    // Reversed: refused at the next request, although the copy of the tute exists by now.
+    expect(await reversePaymentsFor(staff, student.studentId, student.lineIds, 'J-05 lesson reversal')).toBe(1);
+    await expectRefused(mine, 403, 'PAYMENT_REQUIRED');
+    expect(await pageApi(mine, 'GET', '/api/v1/me/continue-watching')).toEqual({ status: 200, body: { item: null } });
+  } finally {
+    await reversePaymentsFor(staff, student.studentId, student.lineIds, 'J-05 lesson cleanup').catch(() => 0);
+    await deleteLessons(staff, made);
+    for (const page of [mine, elsewhere, visitor]) await page.context().close();
+  }
+});
+
+// Phase 5 (LIV): an unpaid student must also get no Zoom join URL. The endpoint does not exist yet;
+// enable this when it lands: 403 for the locked month, 200 after payment, 403 after a reversal.
+test.fixme('J-05 (Phase 5): an unpaid student cannot fetch a Zoom join URL', async () => {
+  // Intentionally empty until live classes ship.
 });

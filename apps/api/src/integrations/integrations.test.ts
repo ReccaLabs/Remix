@@ -165,6 +165,15 @@ describe('MockVideoProvider', () => {
     await expect(v.signUpload({ tenantId: T2, videoId })).rejects.toThrow();
     await expect(v.createPlaybackUrl({ tenantId: T1, videoId, expiresInSec: 7201 })).rejects.toThrow(RangeError);
   });
+
+  it('simulates encoding for local development: processing when first asked, then ready', async () => {
+    const v = new MockVideoProvider(() => NOW, { simulate: true });
+    const { videoId } = await v.createVideo({ tenantId: T1, collectionId: 'c1', title: 'Lesson 1' });
+    const ask = async (id: string) => (await v.getVideo({ tenantId: T1, videoId: id }))?.status;
+    expect([await ask(videoId), await ask(videoId), await ask(videoId)]).toEqual(['processing', 'ready', 'ready']);
+    // Made before a restart, or by the other process.
+    expect(await ask('0b0f3c1e-0000-4000-8000-000000000001')).toBe('ready');
+  });
 });
 
 describe('MockMeetingProvider', () => {

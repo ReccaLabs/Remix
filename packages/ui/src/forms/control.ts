@@ -44,6 +44,8 @@ export function controlGroupClass(opts: {
   return cn(
     controlFrameClass(opts),
     'flex items-stretch overflow-hidden',
+    // The border is on the frame, so 44 px outside leaves 42 px to tap: 2 px more for a finger.
+    opts.size !== 'lg' && 'pointer-coarse:h-11.5',
     'focus-within:border-brand focus-within:outline-brand focus-within:outline-2 focus-within:outline-offset-2',
   );
 }

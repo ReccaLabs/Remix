@@ -96,7 +96,7 @@ export function LessonsToolbar({
               href={lessonsHref(ADMIN_PATHS.lessons, { ...query, source })}
               aria-current={query.source === source ? 'page' : undefined}
               className={cn(
-                'inline-flex min-h-11 items-center rounded-md px-3 text-sm font-medium',
+                'inline-flex min-h-11 min-w-11 items-center justify-center rounded-md px-3 text-sm font-medium',
                 query.source === source
                   ? 'bg-brand-soft text-brand font-semibold'
                   : 'text-muted hover:text-ink',
@@ -107,7 +107,10 @@ export function LessonsToolbar({
           ))}
         </nav>
         {hasLessonFilters(query) ? (
-          <Link href={ADMIN_PATHS.lessons} className={buttonClass({ variant: 'ghost', size: 'md' })}>
+          <Link
+            href={ADMIN_PATHS.lessons}
+            className={buttonClass({ variant: 'ghost', size: 'md', className: 'pointer-coarse:min-h-11' })}
+          >
             {t('clear')}
           </Link>
         ) : null}

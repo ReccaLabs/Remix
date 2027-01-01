@@ -1,42 +1,17 @@
-import { expect, test, type Page, type TestInfo } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { KAMAL, PASSWORD } from '../support/accounts';
 import { loginStaffCached, loginStudentOnAnyDevice } from '../support/auth';
-import { expectNoSeriousA11yViolations } from '../support/axe';
 import { tenantUrl, VIDEO_PLAYER_ORIGIN } from '../support/env';
 import { hydrated } from '../support/hydration';
-import { colomboMonth, pageApi, prepareStudents, reversePaymentsFor } from '../support/money';
+import { addReadyVideo, attachTute, deleteLessons, servePlayer } from '../support/lessons';
+import { look } from '../support/look';
+import { colomboMonth, pageApi, payCash, prepareStudents, reversePaymentsFor } from '../support/money';
 import { watchPageHealth } from '../support/page-health';
 import { onePagePdf } from '../support/pdf';
 
 const YOUTUBE = 'https://www.youtube-nocookie.com';
-
-/** A player that speaks player.js like Bunny's, with a button for each thing the journey needs. */
-const PLAYER = `<!doctype html><title>player</title><body style="margin:0;background:#dfe6ee">
-<button id="b1">watch</button><button id="b2">stop</button><script>
-const heard = new Set();
-const emit = (event, value) => { if (event === 'ready' || heard.has(event))
-  parent.postMessage(JSON.stringify({ context: 'player.js', version: '0.0.11', event, value }), '*'); };
-addEventListener('message', (e) => { const m = JSON.parse(e.data);
-  if (m.method === 'addEventListener') { heard.add(m.value); document.body.dataset.heard = heard.size; } });
-b1.onclick = () => { emit('play'); emit('timeupdate', { seconds: 30, duration: 60 }); };
-b2.onclick = () => emit('pause');
-emit('ready');
-</script>`;
-
-/** The page at every design width: nothing sticks out sideways, axe is clean, one picture each. */
-async function look(page: Page, info: TestInfo, name: string) {
-  const size = page.viewportSize();
-  for (const width of info.project.name === 'mobile-chrome' ? [360, 390] : [768, 1024, 1440]) {
-    await page.setViewportSize({ width, height: 900 });
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `${name} at ${width}`).toBe(true);
-    await page.waitForTimeout(150); // the new size is painted
-    await page.screenshot({ path: info.outputPath(`${name}-${width}.png`) });
-    await expectNoSeriousA11yViolations(page);
-  }
-  if (size) await page.setViewportSize(size);
-}
 
 test('LES-06..09: a locked month opens after payment, the video plays with the watermark and resumes, a free preview plays from YouTube', async ({
   browser,
@@ -59,7 +34,7 @@ test('LES-06..09: a locked month opens after payment, the video plays with the w
   // A repeated run meets the device limit at login, which answers 403 on purpose.
   const health = await watchPageHealth(page, { ignore: [/auth\/student\/login/] });
   const youtube: string[] = [];
-  await context.route(`${VIDEO_PLAYER_ORIGIN}/**`, (route) => route.fulfill({ contentType: 'text/html', body: PLAYER }));
+  await servePlayer(context);
   await context.route(/youtube|ytimg|google/, (route) => {
     youtube.push(route.request().url());
     return route.fulfill({ contentType: 'text/html', body: '<title>youtube</title>' });
@@ -70,13 +45,8 @@ test('LES-06..09: a locked month opens after payment, the video plays with the w
     await loginStaffCached(staff, 'kamalphysics', KAMAL.email, PASSWORD, KAMAL.seedPhone);
     await reversePaymentsFor(staff, student.studentId, student.lineIds, 'Lesson journey reset');
     const details = { classId: student.classId, month };
-    const added = await pageApi<{ lesson: { id: string } }>(staff, 'POST', '/api/v1/admin/lessons/video', {
-      ...details, title: video, notes: 'Read page 12.\nTry Q3 to Q8.', access: 'paid',
-    });
-    expect(added.status, JSON.stringify(added.body)).toBe(201);
-    const videoId = added.body.lesson.id;
+    const videoId = await addReadyVideo(staff, { ...details, title: video, notes: 'Read page 12.\nTry Q3 to Q8.' });
     made.push(videoId);
-    expect((await pageApi<{ status: string }>(staff, 'POST', `/api/v1/admin/lessons/${videoId}/video/refresh`, {})).body.status).toBe('ready');
     const link = await pageApi<{ id: string }>(staff, 'POST', '/api/v1/admin/lessons/youtube', {
       ...details, title: free, url: 'https://youtu.be/dQw4w9WgXcQ',
     });
@@ -85,17 +55,7 @@ test('LES-06..09: a locked month opens after payment, the video plays with the w
 
     // A tute on the video lesson, through real storage and the real check.
     const pdf = onePagePdf();
-    const tute = `/api/v1/admin/lessons/${videoId}/tute`;
-    const started = await pageApi<{ upload: { url: string; headers: Record<string, string> } }>(staff, 'POST', tute, {
-      name: 'Waves.pdf', sizeBytes: pdf.length,
-    });
-    expect(started.status, JSON.stringify(started.body)).toBe(201);
-    const { url, headers } = started.body.upload;
-    expect((await fetch(url, { method: 'PUT', headers, body: new Uint8Array(pdf) })).status).toBe(200);
-    expect((await pageApi(staff, 'POST', `${tute}/submit`, {})).status).toBe(200);
-    await expect
-      .poll(async () => (await pageApi<{ items: { id: string; tute: { status: string } | null }[] }>(staff, 'GET', `/api/v1/admin/lessons?q=${stamp}`)).body.items.find((l) => l.id === videoId)?.tute?.status, { timeout: 30_000 })
-      .toBe('ready');
+    await attachTute(staff, videoId, 'Waves.pdf', pdf);
 
     // Not paid: the title is there, nothing opens, and the address of the lesson is locked too.
     await loginStudentOnAnyDevice(page, 'kamalphysics', student.phone.replace('+94', '0'), PASSWORD);
@@ -110,10 +70,7 @@ test('LES-06..09: a locked month opens after payment, the video plays with the w
     await expect(page.getByText(video)).toHaveCount(0);
     await look(page, info, 'lesson-locked');
 
-    const paid = await pageApi(staff, 'POST', '/api/v1/admin/payments/cash', {
-      studentId: student.studentId, lineIds: student.lineIds, cashReceivedCents: student.feeCents, idempotencyKey: randomUUID(),
-    });
-    expect(paid.status).toBe(200);
+    await payCash(staff, student);
 
     // By the links, as a student goes: only the full load gives the lesson page its own policy.
     await page.goto(tenantUrl('kamalphysics', '/app/classes'));
@@ -190,8 +147,7 @@ test('LES-06..09: a locked month opens after payment, the video plays with the w
     await expect(page).toHaveURL(tenantUrl('kamalphysics', `/app/classes/${student.classId}`));
   } finally {
     await reversePaymentsFor(staff, student.studentId, student.lineIds, 'Lesson journey cleanup').catch(() => 0);
-    for (const id of made)
-      expect((await pageApi(staff, 'DELETE', `/api/v1/admin/lessons/${id}`, {})).status).toBe(204);
+    await deleteLessons(staff, made);
     await context.close();
   }
 });

@@ -97,6 +97,11 @@ describe('PasswordInput', () => {
     expect(input).toHaveAttribute('type', 'password');
   });
 
+  it('leaves 44 px inside its border where the pointer is a finger', () => {
+    const { container } = render(<PasswordInput showLabel="Show password" hideLabel="Hide password" />);
+    expect(container.firstElementChild).toHaveClass('pointer-coarse:h-11.5');
+  });
+
   it('does not submit the form when toggled', async () => {
     const user = userEvent.setup();
     let submitted = false;

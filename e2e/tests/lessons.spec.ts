@@ -1,63 +1,15 @@
-import { expect, test, type Page, type Route } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import { KAMAL, PASSWORD } from '../support/accounts';
 import { loginStaffCached, scopeClientIp } from '../support/auth';
 import { expectNoSeriousA11yViolations } from '../support/axe';
-import { tenantUrl, VIDEO_UPLOAD_ORIGIN } from '../support/env';
+import { tenantUrl } from '../support/env';
 import { hydrated } from '../support/hydration';
-import { pageApi } from '../support/money';
+import { deleteLessons, fakeVideoService, lessonEntry as entry, listedLessons } from '../support/lessons';
 import { watchPageHealth } from '../support/page-health';
 import { onePagePdf } from '../support/pdf';
 
 const CLASS = '2027 A/L Physics Theory';
 const MB = 1024 * 1024;
-
-/** Answers as the video service would (TUS). The first piece fails, the last waits for `release`. */
-async function fakeVideoService(page: Page) {
-  let received = 0;
-  let size = 0;
-  let failures = 0;
-  let release = () => {};
-  const held = new Promise<void>((resolve) => (release = resolve));
-  const signed: boolean[] = [];
-  const cors = {
-    'access-control-allow-origin': '*',
-    'access-control-expose-headers': 'Location, Upload-Offset, Upload-Length',
-  };
-  await page.context().route(`${VIDEO_UPLOAD_ORIGIN}/**`, async (route: Route) => {
-    const request = route.request();
-    const headers = request.headers();
-    signed.push('authorizationsignature' in headers);
-    if (request.method() === 'POST') {
-      size = Number(headers['upload-length']);
-      return route.fulfill({ status: 201, headers: { ...cors, location: `${VIDEO_UPLOAD_ORIGIN}/tus/1` } });
-    }
-    if (request.method() === 'HEAD')
-      return route.fulfill({
-        status: 200,
-        headers: { ...cors, 'upload-offset': String(received), 'upload-length': String(size) },
-      });
-    if (failures++ === 0) return route.abort('connectionreset');
-    received += Number(headers['content-length'] ?? request.postDataBuffer()?.length ?? 0) || size - received;
-    if (received >= size) await held;
-    return route.fulfill({ status: 204, headers: { ...cors, 'upload-offset': String(received) } });
-  });
-  return { release, signed, done: () => size > 0 && received >= size };
-}
-
-interface ListedLesson {
-  id: string;
-  title: string;
-  status: string;
-  tute: { status: string } | null;
-}
-const listed = async (page: Page, stamp: string) =>
-  (await pageApi<{ items: ListedLesson[] }>(page, 'GET', `/api/v1/admin/lessons?q=${stamp}`)).body.items;
-
-/** The list entry of a lesson: a table row on a computer, a card on a phone. */
-const entry = (page: Page, mobile: boolean, title: string) =>
-  mobile
-    ? page.getByRole('button', { name: new RegExp(title) })
-    : page.getByRole('row', { name: new RegExp(title) });
 
 test('LES-01..05: a teacher adds a video with a PDF and a YouTube link, goes on working, edits and deletes', async ({
   browser,
@@ -75,7 +27,7 @@ test('LES-01..05: a teacher adds a video with a PDF and a YouTube link, goes on 
   const youtube = `${stamp} Intro`;
   try {
     await loginStaffCached(page, 'kamalphysics', KAMAL.email, PASSWORD, KAMAL.seedPhone);
-    const service = await fakeVideoService(page);
+    const service = await fakeVideoService(page, { dropFirst: true, hold: true });
 
     // By the menu, not by address: the upload must work under the first page's policy.
     if (mobile) await page.getByRole('link', { name: 'More', exact: true }).click();
@@ -112,7 +64,7 @@ test('LES-01..05: a teacher adds a video with a PDF and a YouTube link, goes on 
     expect(service.signed.every(Boolean)).toBe(true);
     // The PDF went to real storage and through the real check.
     await expect
-      .poll(async () => (await listed(page, stamp))[0]?.tute?.status, { timeout: 30_000 })
+      .poll(async () => (await listedLessons(page, stamp))[0]?.tute?.status, { timeout: 30_000 })
       .toBe('ready');
 
     await page.goto(tenantUrl('kamalphysics', `/admin/lessons?q=${stamp}`));
@@ -128,7 +80,7 @@ test('LES-01..05: a teacher adds a video with a PDF and a YouTube link, goes on 
 
     for (const width of mobile ? [390] : [768, 1024, 1440]) {
       await page.setViewportSize({ width, height: 900 });
-      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
       await page.screenshot({ path: info.outputPath(`list-${width}.png`) });
       await expectNoSeriousA11yViolations(page);
     }
@@ -154,9 +106,7 @@ test('LES-01..05: a teacher adds a video with a PDF and a YouTube link, goes on 
     await expect(entry(page, mobile, video)).toHaveCount(0);
     health.expectClean();
   } finally {
-    for (const { id } of await listed(page, stamp).catch(() => []))
-      // With a body, because the API only takes JSON requests (CSRF guard).
-      expect((await pageApi(page, 'DELETE', `/api/v1/admin/lessons/${id}`, {})).status).toBe(204);
+    await deleteLessons(page, (await listedLessons(page, stamp).catch(() => [])).map((l) => l.id));
     await context.close();
   }
 });
