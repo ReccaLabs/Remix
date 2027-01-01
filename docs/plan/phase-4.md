@@ -20,7 +20,7 @@ Same way of working as Phase 3: one worktree and one PR per track, contracts fir
 | 4-E | Student UI | Sonnet | lead (CSP) | — | class page, player, watermark, locked month, free preview (LES-06, 07, 08) |
 | 4-F | Progress + usage | Sonnet | lead (RLS) | 0030–0031 | resume, mark as done, continue watching, view counts, GB per tenant per day (LES-09, 11) |
 | 4-G | Journeys | Sonnet | report + CI | — | J-05 extended, J-06, 360 px check |
-| 4-S | Security review | Opus | — | — | playback tokens, webhook, uploads, access rule (two-reviewer rule) |
+| 4-S | Security review | Opus | — | 0032 | playback tokens, webhook, uploads, access rule (two-reviewer rule) |
 
 Order: 4-A → (4-B ∥ 4-C) → (4-D ∥ 4-F) → 4-E → 4-G → 4-S.
 
@@ -34,6 +34,9 @@ Order: 4-A → (4-B ∥ 4-C) → (4-D ∥ 4-F) → 4-E → 4-G → 4-S.
 ## Needs the owner
 
 - A Bunny Stream account with a **test** and a **production** library: library id, API key, read-only API key and token key, set as environment secrets (`BUNNY_STREAM_*`, see `apps/api/.env.example`). For GB per institute: logging switched on for the library's pull zone, and the account API key for the worker only (`BUNNY_LOGS_*`). Everything before J-06 on staging runs on the mock provider.
+- In that library, before go-live: embed token authentication, **CDN token authentication on the pull zone** (the embed token does not protect the video files themselves), and the referrer lock. Then check that a direct `playlist.m3u8` address is refused.
+- A decision on the storage limit per institute: what counts, what happens on the Lite plan, and what the teacher sees.
+- A second reviewer for 4-S.
 
 ## Status
 
@@ -47,4 +50,4 @@ Order: 4-A → (4-B ∥ 4-C) → (4-D ∥ 4-F) → 4-E → 4-G → 4-S.
 | 4-F Progress + usage | built, waiting for review; GB needs Bunny's logs switched on ([report](reports/p4-f-progress-usage.md)) |
 | 4-E Student UI | built on the mock player, waiting for review and a check with the real Bunny player ([report](reports/p4-e-student-lessons.md)) |
 | 4-G Journeys | built: J-05 extended, J-06 on the mock provider, 360 px check; waiting for review. J-06 with real Bunny and the test on a real phone are open ([report](reports/p4-g-journeys.md)) |
-| 4-S | waiting |
+| 4-S | code review and fixes done; a person still has to review it. Two Bunny settings must be proven before go-live, and there is no storage limit yet ([report](reports/p4-s-security-review.md)) |

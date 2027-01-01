@@ -44,7 +44,7 @@ A `lessons` row belongs to one class and one billing month. It has a source and 
 
 - `POST /me/lessons/:id/playback` runs the access check and returns the embed URL with `token = SHA256(tokenKey + videoId + expires)`. It is a POST because it issues a credential, so it is never cached, prefetched or logged with a token.
 - Tokens live **≤ 2 h** (`MAX_PLAYBACK_TTL_SEC`): the lesson length plus a margin, capped. The player asks for a new one, which re-runs the access check.
-- The library must have token authentication on, and allow only tenant domains as referrers. Direct file and MP4 access stay off. This is library configuration, checked by the go-live checklist because the API cannot see it.
+- The library must have token authentication on, and allow only tenant domains as referrers. Direct file and MP4 access stay off. The embed token covers the player page only, so CDN token authentication must also be on for the library's pull zone. This is library configuration, checked by the go-live checklist because the API cannot see it.
 - **Watermark:** the page moves `BR-1042 · 077 xxx 4521` over the player. The API builds that text with the phone already masked. It deters sharing and helps trace a leak; it does not stop a screen recorder, and we must not claim that it does.
 
 ### 5. Progress and usage
@@ -57,13 +57,13 @@ A `lessons` row belongs to one class and one billing month. It has a source and 
 ### 6. Tutes
 
 - A lesson has at most one tute. It is a PDF of up to 50 MB, attached to any lesson, or the whole lesson when the source is `pdf`. Upload, keys and signed URLs follow [ADR 0009](0009-file-storage.md).
-- **The uploaded file is never handed out.** A worker opens it, refuses files that are not a readable PDF or that have a password, removes scripts, launch actions, form submission and attached files, and stores the result under a new key. The upload is deleted once its signed URL has expired.
+- **The uploaded file is never handed out.** A worker opens it, refuses files that are not a readable PDF or that have a password, removes scripts, launch actions, form submission and attached files, and stores the result under a new key. A file with an object the parser cannot read is refused too, and so is one from which no trial copy can be made. The upload is deleted once its signed URL has expired.
 - **PDFs are parsed in a thread of their own**, with limits on time and memory. A hostile file ends that thread, not the worker.
 - **Each student gets their own copy** with name, student number and masked phone on every page, large across the page and small at the bottom. It is made on the first request, so the API answers "preparing" and the client asks again. The access check in §2 runs on every request, before anything else.
 - Names that cannot be written in Latin letters are left out of the mark. The student number always identifies the student.
 - Copies are personal data and can be made again. They are deleted after 24 hours.
 - The mark discourages sharing and shows whose copy it was. Someone with a PDF editor can remove it. We do not present it as protection.
-- Jobs run on their own queue, `tutes`. A sweep every ten minutes repeats lost jobs and deletes old files.
+- Jobs run on their own queue, `tutes`. A sweep every ten minutes repeats lost jobs and deletes old files, also for suspended and cancelled institutes.
 
 ## Alternatives considered
 
