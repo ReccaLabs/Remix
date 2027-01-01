@@ -78,7 +78,7 @@ What each screen must show. 5-A and 5-E can build their API without them.
 | Track | Status |
 | --- | --- |
 | 5-0 Contracts + ADR | built, waiting for the owner's review ([report](reports/p5-0-contracts.md)) |
-| 5-A Attendance records | not started |
+| 5-A Attendance records | API built on `feat/p5-a-attendance`, waiting for review; no screen ([report](reports/p5-a-attendance.md)) |
 | 5-B Zoom connection | not started |
 | 5-C Schedule + registrants | not started |
 | 5-D Student Live tab | not started |
