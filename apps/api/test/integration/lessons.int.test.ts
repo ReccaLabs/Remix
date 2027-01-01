@@ -128,6 +128,13 @@ describe('lessons LES-01/03/05/07/08, real Postgres RLS', () => {
       expectProblem(await staff.owner.api.patch(`${ADMIN}/${id}`, { access: 'paid' }), 400, 'VALIDATION_FAILED');
     });
 
+    it('answers a NUL character with a field error, not a server error', async () => {
+      const a = staff.owner.api;
+      for (const extra of [{ title: 'a\u0000b' }, { notes: 'a\u0000b' }])
+        expectProblem(await a.post(YOUTUBE, link(physics, extra)), 400, 'VALIDATION_FAILED');
+      expectProblem(await a.get(`${ADMIN}?q=%00`), 400, 'VALIDATION_FAILED');
+    });
+
     it('lists by class, month and title, newest first, with derived "scheduled"', async () => {
       const k = await f.klass(tenant, { name: 'List class', feeCents: FEE });
       const old = await youtube(k, { month: '2026-09-01', title: 'September 100%' });

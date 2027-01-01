@@ -54,8 +54,10 @@ const sensible = (v: string) => v >= '2000' && v < '2100';
 const monthSchema = anyMonth.refine(sensible, 'Choose a month between 2000 and 2099');
 const isoDateTime = anyDateTime.refine(sensible, 'Choose a date between 2000 and 2099');
 
-const title = z.string().trim().min(1).max(120);
-const notes = z.string().trim().max(4000);
+/** Postgres refuses NUL in text, which would be a 500 instead of a field error. */
+const plain = (value: string) => !value.includes('\u0000');
+const title = z.string().trim().min(1).max(120).refine(plain, 'Use plain text');
+const notes = z.string().trim().max(4000).refine(plain, 'Use plain text');
 
 // ----- Tutes: a PDF on a lesson (LES-04/10) ---------------------------------------------------
 
@@ -123,7 +125,7 @@ export const listLessonsQuerySchema = z.strictObject({
   classId: z.uuid().optional(),
   month: monthSchema.optional(),
   source: z.enum(LESSON_SOURCES).optional(),
-  q: z.string().trim().max(80).optional(),
+  q: z.string().trim().max(80).refine(plain, 'Use plain text').optional(),
 });
 export type ListLessonsQuery = z.input<typeof listLessonsQuerySchema>;
 
