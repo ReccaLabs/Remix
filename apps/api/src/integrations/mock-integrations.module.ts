@@ -2,7 +2,7 @@ import { Global, Module } from '@nestjs/common';
 import { MockEmailProvider } from './email/email.mock';
 import { EMAIL_PROVIDER } from './email/email.provider';
 import { MockMeetingProvider } from './meeting/meeting.mock';
-import { MEETING_PROVIDER } from './meeting/meeting.provider';
+import { MEETING_AUTH_PROVIDER, MEETING_PROVIDER } from './meeting/meeting.provider';
 import { MockPaymentProvider } from './payment/payment.mock';
 import { PAYMENT_PROVIDER } from './payment/payment.provider';
 import { MockSmsProvider } from './sms/sms.mock';
@@ -24,6 +24,7 @@ import { VIDEO_PROVIDER } from './video/video.provider';
     { provide: SMS_PROVIDER, useFactory: () => new MockSmsProvider() },
     { provide: VIDEO_PROVIDER, useFactory: () => new MockVideoProvider() },
     { provide: MEETING_PROVIDER, useFactory: () => new MockMeetingProvider() },
+    { provide: MEETING_AUTH_PROVIDER, useExisting: MEETING_PROVIDER },
     { provide: STORAGE_PROVIDER, useFactory: () => new MockStorageProvider() },
     { provide: EMAIL_PROVIDER, useFactory: () => new MockEmailProvider() },
   ],
@@ -32,6 +33,7 @@ import { VIDEO_PROVIDER } from './video/video.provider';
     SMS_PROVIDER,
     VIDEO_PROVIDER,
     MEETING_PROVIDER,
+    MEETING_AUTH_PROVIDER,
     STORAGE_PROVIDER,
     EMAIL_PROVIDER,
   ],

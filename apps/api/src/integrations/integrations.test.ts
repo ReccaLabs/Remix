@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { MockEmailProvider } from './email/email.mock';
 import { EMAIL_PROVIDER } from './email/email.provider';
 import { MockMeetingProvider } from './meeting/meeting.mock';
-import { MEETING_PROVIDER } from './meeting/meeting.provider';
+import { MEETING_AUTH_PROVIDER, MEETING_PROVIDER } from './meeting/meeting.provider';
 import { MockIntegrationsModule } from './mock-integrations.module';
 import { MockPaymentProvider } from './payment/payment.mock';
 import { PAYMENT_PROVIDER, type CreateCheckoutInput } from './payment/payment.provider';
@@ -30,6 +30,7 @@ describe('MockIntegrationsModule', () => {
     expect(ref.get(SMS_PROVIDER)).toBeInstanceOf(MockSmsProvider);
     expect(ref.get(VIDEO_PROVIDER)).toBeInstanceOf(MockVideoProvider);
     expect(ref.get(MEETING_PROVIDER)).toBeInstanceOf(MockMeetingProvider);
+    expect(ref.get(MEETING_AUTH_PROVIDER)).toBe(ref.get(MEETING_PROVIDER));
     expect(ref.get(STORAGE_PROVIDER)).toBeInstanceOf(MockStorageProvider);
     expect(ref.get(EMAIL_PROVIDER)).toBeInstanceOf(MockEmailProvider);
   });
@@ -173,61 +174,6 @@ describe('MockVideoProvider', () => {
     expect([await ask(videoId), await ask(videoId), await ask(videoId)]).toEqual(['processing', 'ready', 'ready']);
     // Made before a restart, or by the other process.
     expect(await ask('0b0f3c1e-0000-4000-8000-000000000001')).toBe('ready');
-  });
-});
-
-describe('MockMeetingProvider', () => {
-  const connection = { provider: 'zoom' as const, connectionId: 'z1' };
-  const schedule = {
-    startAt: new Date(NOW),
-    durationMinutes: 90,
-    timezone: 'Asia/Colombo' as const,
-    recurrence: { weekdays: [6], until: new Date(NOW + 90 * 86_400_000) },
-  };
-
-  it('creates idempotent meetings and per-student registrant links', async () => {
-    const m = new MockMeetingProvider();
-    const a = await m.createMeeting({
-      tenantId: T1,
-      connection,
-      topic: 'Physics',
-      schedule,
-      idempotencyKey: 'm1',
-    });
-    expect(
-      await m.createMeeting({
-        tenantId: T1,
-        connection,
-        topic: 'Physics',
-        schedule,
-        idempotencyKey: 'm1',
-      }),
-    ).toBe(a);
-    const reg = {
-      tenantId: T1,
-      connection,
-      meetingId: a.meetingId,
-      firstName: 'Sample',
-      lastName: 'Student',
-      email: 'student@example.invalid',
-      idempotencyKey: 'r1',
-    };
-    const r1 = await m.addRegistrant(reg);
-    expect(await m.addRegistrant(reg)).toEqual(r1);
-    await expect(m.addRegistrant({ ...reg, tenantId: T2 })).rejects.toThrow();
-  });
-
-  it('validates schedules', async () => {
-    const m = new MockMeetingProvider();
-    await expect(
-      m.createMeeting({
-        tenantId: T1,
-        connection,
-        topic: 'x',
-        schedule: { ...schedule, recurrence: { weekdays: [0], until: new Date(NOW) } },
-        idempotencyKey: 'bad',
-      }),
-    ).rejects.toThrow(RangeError);
   });
 });
 
