@@ -30,6 +30,8 @@ export const ALLOW = {
   securityDefiner: {
     invoice_job_tenants:
       'ADR 0012 cron fan-out: active/trial/past_due tenant UUIDs only, no tenant data; actual jobs use withTenant.',
+    file_cleanup_tenants:
+      'ADR 0010 §6 clean-up fan-out: every tenant UUID, suspended ones included; the jobs use withTenant.',
     video_tenants:
       'ADR 0010 §3 provider webhook: tenant UUID of one exact video id; the app then uses withTenant.',
     resolve_tenant_by_slug: 'TEN-01 host → tenant before a tenant context exists.',

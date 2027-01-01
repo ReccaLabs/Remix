@@ -324,6 +324,21 @@ describe('protected lesson videos', () => {
       expect(mine[0]?.status).toBe('completed');
     });
 
+    it('also sweeps institutes that are suspended or cancelled', async () => {
+      for (const status of ['suspended', 'cancelled'] as const) {
+        const tn = await f.tenant();
+        await db.execute(sql`update tenants set status = ${status} where id = ${tn.id}::uuid`);
+        await t.app
+          .get(VideoJobRunner)
+          .run({ kind: 'sweep_tick', tenantId: '00000000-0000-0000-0000-000000000000' }, t.jobs);
+        expect(
+          t.jobs.of('videos').filter((j) => j.payload.kind === 'sweep' && j.payload.tenantId === tn.id),
+        ).toHaveLength(1);
+        t.clock.advance(60 * 60 * 1000);
+      }
+      await t.jobs.drain();
+    });
+
     it('deleting a lesson removes its video, also when the job was lost', async () => {
       const first = await ready();
       expect((await staff.owner.api.delete(`${ADMIN}/${first.id}`)).status).toBe(204);

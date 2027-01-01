@@ -61,9 +61,10 @@ export class TuteJobRunner {
       return;
     }
     if (!jobs) throw new Error('The sweep tick needs a job producer');
-    // Ticks touch no tenant rows: only the narrow tenant-id discovery function (ADR 0012).
+    // Ticks touch no tenant rows: only the narrow tenant-id discovery function (ADR 0012). Suspended
+    // and cancelled institutes too: their students' copies must not outlive the day either.
     const tenants = (
-      await this.db.execute<{ id: string }>(sql`select id from public.invoice_job_tenants()`)
+      await this.db.execute<{ id: string }>(sql`select id from public.file_cleanup_tenants()`)
     ).rows;
     const slot = `${this.clock.now().toISOString().slice(0, 15)}0`;
     for (const tenant of tenants) {

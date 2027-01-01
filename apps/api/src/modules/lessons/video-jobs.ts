@@ -89,7 +89,8 @@ export class VideoJobRunner {
         });
       return;
     }
-    const tenants = await this.tenants();
+    // Suspended and cancelled institutes too: a video they deleted must go as well.
+    const tenants = await this.tenants(sql`public.file_cleanup_tenants()`);
     const slot = `${this.clock.now().toISOString().slice(0, 15)}0`;
     for (const tenant of tenants) {
       await jobs.add('videos', { kind: 'sweep', tenantId: tenant.id, slot });
@@ -97,8 +98,8 @@ export class VideoJobRunner {
   }
 
   /** Ticks touch no tenant rows: only the narrow tenant-id discovery function (ADR 0012). */
-  private async tenants(): Promise<{ id: string }[]> {
-    const { rows } = await this.db.execute<{ id: string }>(sql`select id from public.invoice_job_tenants()`);
+  private async tenants(source = sql`public.invoice_job_tenants()`): Promise<{ id: string }[]> {
+    const { rows } = await this.db.execute<{ id: string }>(sql`select id from ${source}`);
     return rows.filter(({ id }) => id !== FEES_SYSTEM_TENANT);
   }
 

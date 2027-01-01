@@ -594,5 +594,24 @@ describe('lesson tutes', () => {
       ).toHaveLength(1);
       await t.jobs.drain();
     });
+
+    it('also cleans up after institutes that are suspended or cancelled', async () => {
+      for (const status of ['suspended', 'cancelled'] as const) {
+        const tn = await f.tenant();
+        await db.execute(sql`update tenants set status = ${status} where id = ${tn.id}::uuid`);
+        const runner = t.app.get(TuteJobRunner);
+        await runner.run(
+          { kind: 'sweep_tick', tenantId: '00000000-0000-0000-0000-000000000000' },
+          t.jobs,
+        );
+        expect(
+          t.jobs
+            .of('tutes')
+            .filter((j) => j.payload.kind === 'sweep' && j.payload.tenantId === tn.id),
+        ).toHaveLength(1);
+        t.clock.advance(HOUR);
+      }
+      await t.jobs.drain();
+    });
   });
 });
