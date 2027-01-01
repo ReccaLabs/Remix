@@ -112,7 +112,7 @@ tenants ─┬─ tenant_domains (host, verified_at, primary, ssl_status)
          │    ├─ sessions · devices · otp_challenges
          │
          ├─ halls ── classes (name, grade, medium, teacher_id, fee_cents, place, hall_id, starts_on)
-         │              ├─ class_schedules (weekday, start, duration, rrule) · class_sessions (date, status, kind)
+         │              ├─ class_schedules (weekday, start, duration, rrule) · class_sessions (starts_at, duration, place, status, series_id)
          │              └─ enrollments (student_id, from_month, to_month, fee_override_cents, reason)
          │
          ├─ invoices (number, student_id, month, due_on, status*) ── invoice_lines (enrollment_id, month, amount_cents)
@@ -125,9 +125,11 @@ tenants ─┬─ tenant_domains (host, verified_at, primary, ssl_status)
          ├─ lessons (class_id, month, title, notes, source: bunny|youtube|pdf, status, release_at, access)
          │    ├─ lesson_assets (bunny_video_id | youtube_id | file_key, duration, size)
          │    └─ lesson_progress (student_id, position_sec, furthest_sec, completed_at)   ← one row = one view
-         ├─ live_sessions (class_session_id, zoom_meeting_id, join_opens_at, recording_lesson_id)
-         │    └─ live_registrants (student_id, registrant_id, join_url_ciphertext)
-         ├─ attendance (class_session_id, student_id, source, status, joined_at, seconds_present)
+         ├─ zoom_connections (zoom_user_id, plan, capacity, status) · zoom_oauth_states (state_hash, expires_at)   ← ADR 0011
+         ├─ live_sessions (class_session_id, connection_id, zoom_meeting_id, started_at, ended_at, imported_at)
+         │    ├─ live_registrants (student_id, registrant_id, email_alias, join_url_ciphertext)
+         │    └─ live_visits (instance, participant, student_id, joined_at, left_at)
+         ├─ attendance (class_session_id, student_id, auto_status, auto_source, manual_status, status, joined_at, seconds_present) · attendance_settings
          │
          ├─ announcements · sms_messages (status, segments, cost) · sms_wallet_ledger
          ├─ website_pages (draft jsonb, published jsonb) · website_assets
@@ -152,7 +154,7 @@ platform (no tenant_id): platform_staff · platform_sessions · plans (mirrors @
 | Errors | RFC 9457 `application/problem+json`: `{ type, title, status, code, errors? }`; stable `code`s (`DEVICE_LIMIT`, `MONTH_LOCKED`, `PLAN_LIMIT`, …); never stack traces |
 | Pagination | Cursor-based (`?cursor=&limit=`, max 100) |
 | Idempotency | `Idempotency-Key` header required on payment-creating and SMS-sending endpoints; stored 24 h |
-| Webhooks | `/api/v1/webhooks/{payhere,zoom,bunny,textlk}` — signature check, timestamp/replay window, insert into `provider_events` (unique event id) then enqueue; respond 200 fast |
+| Webhooks | `/api/v1/webhooks/{payhere,zoom,bunny,textlk}` — signature check, timestamp/replay window where the provider signs one, idempotent write (a unique provider id or key) then enqueue; respond 200 fast |
 | Rate limits | Cloudflare WAF rules for login/OTP/payment paths + per-tenant/per-user limits in Valkey |
 | Versioning | Additive changes only within v1; breaking → v2 path, run both during migration |
 
@@ -166,7 +168,7 @@ platform (no tenant_id): platform_staff · platform_sessions · plans (mirrors @
 | **Bunny Stream** | `VideoProvider` | Create video → TUS upload credentials (signed, 1 h) → encode webhook → Ready; playback token (≤ 2 h) | Token auth, referrer allow-list per tenant hosts, MediaCage Basic, per-tenant collection |
 | **YouTube** | `VideoProvider` (unlisted embed) | Validate URL → store id → privacy-enhanced embed (`youtube-nocookie.com`) | Labelled unprotected; free previews only |
 | **Cloudflare R2** | `StorageProvider` | Slips, tutes, receipts, logos; presigned PUT for uploads with content-type + size conditions | Private buckets, `<tenantId>/` prefixes, signed GET ≤ 10 min, magic-byte check + EXIF strip in worker, ClamAV scan (Should) |
-| **Zoom** | `MeetingProvider` | OAuth (user-managed app) → create recurring meeting with registration + name lock settings → add registrants for paid students → webhooks participant_joined/left, recording.completed → attendance + recording import | Tokens encrypted; refresh server-side; deauth webhook; Marketplace review started in Phase 1 |
+| **Zoom** | `MeetingProvider` | OAuth (user-managed app, one connection per institute) → one meeting per class session with registration → registrants for students who pass `canAccess` → webhooks for live counts → past-participant list for attendance ([ADR 0011](../decisions/0011-zoom-live-classes.md)) | Tokens encrypted, refreshed under a row lock; deauth webhook; Marketplace review not submitted yet; renaming is a Zoom setting of the teacher, not ours |
 | **Notify.lk / Text.lk** | `SmsProvider` (one adapter each; `SMS_PRIMARY` + optional `SMS_FALLBACK`) | Send (unicode aware), delivery status, balance check | Wallet debit in same tx as enqueue; SMS-pumping limits; fallback only on gateway errors before acceptance, never after (no double send) |
 | **BYO SMS gateway** (R2) | `SmsProvider` | Generic HTTP adapter (method, URL template, auth header) | SSRF guard: https only, DNS-resolve to public IPs (block RFC1918, loopback, link-local, ULA), no redirects, 5 s timeout, response size cap |
 | **Resend** | `EmailProvider` | Staff invites, impersonation notices, platform invoices | SPF/DKIM/DMARC on remix.lk |
@@ -182,7 +184,7 @@ platform (no tenant_id): platform_staff · platform_sessions · plans (mirrors @
 | `media` | recording import, slip image normalise/OCR | 5× |
 | `videos` | Bunny webhook → lesson Ready, provider delete, ten-minute sweep for lost webhooks | 5× |
 | `tutes` | PDF check, watermarked student copy, file removal, ten-minute sweep | 5× |
-| `zoom` | create/update meetings, sync registrants (on payment), import attendance, refresh tokens | 5×; per-tenant concurrency 1 |
+| `zoom` | create/update meetings, sync registrants (on payment + sweep), import attendance, keep tokens fresh | 5×; per-tenant concurrency 1 |
 | `billing` | daily usage snapshot, cycle close → platform invoice, dunning steps | cron |
 | `fees` | monthly invoice generation (1st, 00:05 Asia/Colombo), reminders | cron, idempotent per (tenant, month) |
 | `imports` | CSV import validate/commit, tenant export bundle | 1× with resumable chunks |
