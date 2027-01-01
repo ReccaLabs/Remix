@@ -46,6 +46,13 @@ describe('permissions', () => {
     expect(isClassScoped([])).toBe(false);
   });
 
+  it('a second role widens the scope only for what that role may do itself', () => {
+    expect(isClassScoped(['teacher', 'cashier'], 'lessons.write')).toBe(true);
+    expect(isClassScoped(['teacher', 'gatekeeper'], 'lessons.read')).toBe(true);
+    expect(isClassScoped(['teacher', 'cashier'], 'students.read')).toBe(false);
+    expect(isClassScoped(['teacher', 'admin'], 'lessons.write')).toBe(false);
+  });
+
   it('only lists known permissions', () => {
     for (const list of Object.values(ROLE_PERMISSIONS)) {
       for (const p of list) expect(PERMISSIONS).toContain(p);

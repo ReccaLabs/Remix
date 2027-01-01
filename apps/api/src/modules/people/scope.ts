@@ -1,6 +1,6 @@
 import { and, eq, isNotNull } from 'drizzle-orm';
 import { schema, type Tx } from '@remix/db';
-import { isClassScoped } from '@remix/types';
+import { isClassScoped, type Permission } from '@remix/types';
 import type { AuthSession } from '../../common/auth/session-authenticator';
 
 const { staffRoles, classes } = schema;
@@ -9,10 +9,14 @@ const { staffRoles, classes } = schema;
  * STF-02 — the classes a session may see: `null` for everyone but class-scoped teachers
  * (unrestricted), otherwise the union of the teacher grant's `class_scope` and the classes the
  * teacher is assigned to. An empty array therefore means "no classes at all" (deny by default),
- * never "all classes".
+ * never "all classes". Pass the `permission` in use where a second role must not widen it.
  */
-export async function visibleClassIds(tx: Tx, session: AuthSession): Promise<string[] | null> {
-  if (!isClassScoped(session.roles)) return null;
+export async function visibleClassIds(
+  tx: Tx,
+  session: AuthSession,
+  permission?: Permission,
+): Promise<string[] | null> {
+  if (!isClassScoped(session.roles, permission)) return null;
   // Sequential: one transaction is one connection, which runs one query at a time.
   const grants = await tx
     .select({ scope: staffRoles.classScope })

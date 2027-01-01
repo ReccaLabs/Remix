@@ -55,7 +55,11 @@ export function can(roles: readonly StaffRole[], permission: Permission): boolea
   return roles.some((role) => ROLE_PERMISSIONS[role].includes(permission));
 }
 
-/** Roles whose data access is limited to their assigned classes (STF-02). */
-export function isClassScoped(roles: readonly StaffRole[]): boolean {
-  return roles.length > 0 && roles.every((role) => role === 'teacher');
+/**
+ * Roles whose data access is limited to their assigned classes (STF-02). With a `permission`, only
+ * the roles that grant it count: a teacher who is also a cashier still writes lessons as a teacher.
+ */
+export function isClassScoped(roles: readonly StaffRole[], permission?: Permission): boolean {
+  const granting = permission ? roles.filter((role) => can([role], permission)) : roles;
+  return granting.length > 0 && granting.every((role) => role === 'teacher');
 }

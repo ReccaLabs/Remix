@@ -195,6 +195,12 @@ describe('lessons LES-01/03/05/07/08, real Postgres RLS', () => {
       expectProblem(await a.post(YOUTUBE, link(chemistry)), 404, 'NOT_FOUND');
       expectProblem(await a.patch(`${ADMIN}/${theirs}`, { title: 'Mine now' }), 404, 'NOT_FOUND');
       expectProblem(await a.delete(`${ADMIN}/${theirs}`), 404, 'NOT_FOUND');
+      // A second role without lesson rights does not open the other classes.
+      const both = await f.staff(tenant, ['teacher', 'cashier']);
+      const b = api(t, tenant.host, await signInStaff(t, tenant, both));
+      expect((await b.get(ADMIN)).body).toEqual({ items: [], truncated: false });
+      expectProblem(await b.post(YOUTUBE, link(chemistry)), 404, 'NOT_FOUND');
+      expectProblem(await b.delete(`${ADMIN}/${theirs}`), 404, 'NOT_FOUND');
       // A teacher without any class gets nothing, not everything.
       const none = await f.staff(tenant, ['teacher']);
       const res = await api(t, tenant.host, await signInStaff(t, tenant, none)).get(ADMIN);

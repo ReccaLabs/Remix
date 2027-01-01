@@ -64,7 +64,7 @@ export class LessonsService {
 
   list(tenantId: string, session: AuthSession, query: ListQuery): Promise<ListLessonsResponse> {
     return withTenant(this.db, tenantId, async (tx) => {
-      const scope = await visibleClassIds(tx, session);
+      const scope = await visibleClassIds(tx, session, 'lessons.read');
       const rows = await this.rows(
         tx,
         and(
@@ -186,7 +186,7 @@ export class LessonsService {
 
   /** The class a new lesson goes into: visible to this person (else 404) and not archived. */
   async openClass(tx: Tx, session: AuthSession, classId: string): Promise<string> {
-    const scope = await visibleClassIds(tx, session);
+    const scope = await visibleClassIds(tx, session, 'lessons.read');
     const [klass] = await tx
       .select({ id: classes.id, archivedAt: classes.archivedAt })
       .from(classes)
@@ -203,7 +203,7 @@ export class LessonsService {
     id: string,
     options: { lock?: boolean } = {},
   ): Promise<LessonRow> {
-    const scope = await visibleClassIds(tx, session);
+    const scope = await visibleClassIds(tx, session, 'lessons.read');
     const query = tx
       .select()
       .from(lessons)
