@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { sql, type SQL } from 'drizzle-orm';
 import type { PgTable } from 'drizzle-orm/pg-core';
 import type { Db } from '../src/client';
@@ -110,6 +110,9 @@ export interface World {
   spareClassSessionId: string;
   attendanceId: string;
   attendanceSettingsId: string;
+  /** A disconnected connection, so that the `fresh` (active) row does not clash with it. */
+  zoomConnectionId: string;
+  zoomStateId: string;
 }
 
 type Row = Record<string, unknown>;
@@ -379,6 +382,24 @@ const freshClassSession = (w: World): Row => ({
   duration_minutes: 120,
   place: 'hall',
 });
+const freshZoomConnection = (w: World): Row => ({
+  tenant_id: w.tenantId,
+  zoom_user_id: `zoom-${w.tag}`,
+  account_id: `account-${w.tag}`,
+  email: 'teacher@example.invalid',
+  licensed: true,
+  connected_by: w.staffUserId,
+  connected_at: new Date(),
+  tokens_refreshed_at: new Date(),
+});
+const freshZoomState = (w: World): Row => ({
+  tenant_id: w.tenantId,
+  state_hash: createHash('sha256').update(randomUUID()).digest('hex'),
+  user_id: w.staffUserId,
+  session_id: w.sessionId,
+  return_host: 'kamal.remix.lk',
+  expires_at: inOneHour(),
+});
 const freshAttendance = (w: World): Row => ({
   tenant_id: w.tenantId,
   session_id: w.spareClassSessionId,
@@ -406,6 +427,25 @@ export const TABLES = {
       session: (a, b) => ({ ...freshAttendance(a), session_id: b.spareClassSessionId }),
       student: (a, b) => ({ ...freshAttendance(a), student_id: b.studentUserId }),
       manualBy: (a, b) => ({ ...freshAttendance(a), manual_by: b.staffUserId }),
+    },
+  },
+  zoom_connections: {
+    access: 'projection',
+    tenantColumn: 'tenant_id',
+    key: (w) => ({ id: w.zoomConnectionId }),
+    fresh: freshZoomConnection,
+    crossTenantRefs: {
+      connectedBy: (a, b) => ({ ...freshZoomConnection(a), connected_by: b.staffUserId }),
+    },
+  },
+  zoom_oauth_states: {
+    access: 'lifecycle',
+    tenantColumn: 'tenant_id',
+    key: (w) => ({ id: w.zoomStateId }),
+    fresh: freshZoomState,
+    crossTenantRefs: {
+      user: (a, b) => ({ ...freshZoomState(a), user_id: b.staffUserId }),
+      session: (a, b) => ({ ...freshZoomState(a), session_id: b.sessionId }),
     },
   },
   attendance_settings: {
@@ -1468,7 +1508,37 @@ export async function createWorld(owner: Db, label: string, includeLedger = true
         .returning({ id: schema.attendanceSettings.id }),
       'attendance settings',
     );
+    const zoomConnection = one(
+      await tx
+        .insert(schema.zoomConnections)
+        .values({
+          tenantId,
+          licensed: true,
+          status: 'disconnected',
+          connectedBy: staff.id,
+          connectedAt: new Date(),
+          tokensRefreshedAt: new Date(),
+        })
+        .returning({ id: schema.zoomConnections.id }),
+      'zoom connection',
+    );
+    const zoomState = one(
+      await tx
+        .insert(schema.zoomOauthStates)
+        .values({
+          tenantId,
+          stateHash: createHash('sha256').update(randomUUID()).digest('hex'),
+          userId: staff.id,
+          sessionId: session.id,
+          returnHost: 'kamal.remix.lk',
+          expiresAt: inOneHour(),
+        })
+        .returning({ id: schema.zoomOauthStates.id }),
+      'zoom state',
+    );
     return {
+      zoomConnectionId: zoomConnection.id,
+      zoomStateId: zoomState.id,
       classSessionId: classSession.id,
       spareClassSessionId: spareClassSession.id,
       attendanceId: mark.id,

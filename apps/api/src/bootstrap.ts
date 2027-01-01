@@ -19,6 +19,8 @@ export const IMPORT_BODY_LIMIT = '10mb';
 export const PAYHERE_NOTIFY_PATH = '/api/v1/webhooks/payhere';
 /** Bunny Stream webhook (ADR 0010 §3): signed over the exact bytes, so it stays unparsed. */
 export const BUNNY_WEBHOOK_PATH = '/api/v1/webhooks/bunny';
+/** Zoom webhook (ADR 0011 §8): signed over the exact bytes, like Bunny's. */
+export const ZOOM_WEBHOOK_PATH = '/api/v1/webhooks/zoom';
 /** The import POSTs (`/api/v1/admin/imports/students/preview|commit`). */
 export const IMPORT_BODY_PATH = '/api/v1/admin/imports/students';
 
@@ -72,6 +74,7 @@ export function configureApp(app: NestExpressApplication, config: AppConfig): vo
   );
   // The raw bytes reach the handler, which checks the signature before anything parses them.
   app.use(BUNNY_WEBHOOK_PATH, raw({ limit: '16kb', type: 'application/json' }));
+  app.use(ZOOM_WEBHOOK_PATH, raw({ limit: '32kb', type: 'application/json' }));
   // Elsewhere only JSON is parsed. Other content types leave the body empty, and the CSRF guard rejects
   // them on state-changing methods.
   app.useBodyParser('json', { limit: BODY_LIMIT, type: 'application/json', strict: true });

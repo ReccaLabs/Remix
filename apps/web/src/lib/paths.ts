@@ -34,6 +34,7 @@ export const ADMIN_PATHS = {
   fees: '/admin/fees',
   classes: '/admin/classes',
   lessons: '/admin/lessons',
+  live: '/admin/live',
   more: '/admin/more',
   /** CLS-06 — the weekly timetable. */
   timetable: '/admin/classes/timetable',
@@ -44,10 +45,14 @@ export const ADMIN_PATHS = {
   feeSettings: '/admin/settings/fees',
   smsSettings: '/admin/settings/sms',
   halls: '/admin/settings/halls',
+  /** SET-04 / LIV-01 — the Zoom card. */
+  integrations: '/admin/settings/integrations',
   staff: '/admin/settings/staff',
 } as const;
 
 export const PLATFORM_PATHS = {
   home: '/',
   login: '/login',
+  /** Where Zoom lands a browser ReMix knows nothing about (ADR 0011 §1). */
+  zoom: '/zoom',
 } as const;

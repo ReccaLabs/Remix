@@ -9,8 +9,10 @@ import {
   MessageSquareText,
   Palette,
   PlayCircle,
+  Plug,
   ReceiptText,
   Settings,
+  Video,
 } from 'lucide-react';
 import Link from 'next/link';
 import { getTranslations } from 'next-intl/server';
@@ -25,8 +27,7 @@ import { formatRoles } from '@/server/staff';
 import { adminMetadata } from '@/server/metadata';
 
 // Admin "More" (Admin Dashboard Mobile 17b): the signed-in person and Log out, the
-// timetable, lessons and the settings pages this person may open; live classes and integrations
-// are listed here as they are built.
+// timetable, lessons, live classes and the settings pages this person may open.
 
 export const generateMetadata = () => adminMetadata('more');
 
@@ -60,6 +61,12 @@ export default async function MorePage() {
       title: money('nav.sms'),
       hint: money('sms.subtitle'),
       icon: <MessageSquareText aria-hidden size={20} className="flex-none text-muted" />,
+    },
+    integrations: {
+      href: ADMIN_PATHS.integrations,
+      title: money('nav.integrations'),
+      hint: money('integrations.subtitle'),
+      icon: <Plug aria-hidden size={20} className="flex-none text-muted" />,
     },
     general: {
       href: ADMIN_PATHS.settings,
@@ -100,6 +107,16 @@ export default async function MorePage() {
             title: t('lessonsLink'),
             hint: t('lessonsHint'),
             icon: <PlayCircle aria-hidden size={20} className="flex-none text-muted" />,
+          },
+        ]
+      : []),
+    ...(can(session.user.roles, 'live.read')
+      ? [
+          {
+            href: ADMIN_PATHS.live,
+            title: t('liveLink'),
+            hint: t('liveHint'),
+            icon: <Video aria-hidden size={20} className="flex-none text-muted" />,
           },
         ]
       : []),

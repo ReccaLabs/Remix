@@ -6,7 +6,8 @@
     "classes": "Classes",
     "lessons": "Lessons",
     "more": "More",
-    "timetable": "Timetable"
+    "timetable": "Timetable",
+    "live": "Live classes"
   },
   "nav": {
     "label": "Institute admin",
@@ -19,7 +20,8 @@
     "classes": "Classes",
     "lessons": "Lessons",
     "more": "More",
-    "settings": "Settings"
+    "settings": "Settings",
+    "live": "Live classes"
   },
   "shell": {
     "skipToContent": "Skip to content"
@@ -85,13 +87,15 @@
     "timetableLink": "Timetable",
     "timetableHint": "This week's classes at a glance.",
     "lessonsLink": "Lessons",
-    "lessonsHint": "Videos, YouTube links and PDFs for your classes."
+    "lessonsHint": "Videos, YouTube links and PDFs for your classes.",
+    "liveLink": "Live classes",
+    "liveHint": "Zoom classes online."
   },
   "soon": {
     "title": "Coming soon",
     "students": "The student list, import and profiles are coming next.",
     "fees": "Invoices, payments and the bank-slip queue are coming soon.",
-    "more": "Live classes and integrations will be listed here.",
+    "more": "More will be listed here as it is built.",
     "backHome": "Back to the dashboard"
   }
 }

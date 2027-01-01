@@ -2,5 +2,9 @@
   "home": {
     "title": "Platform admin",
     "placeholder": "The platform admin is being built. Sign-in and the institute list come next."
+  },
+  "zoom": {
+    "title": "Connect Zoom from ReMix",
+    "body": "Open your institute's ReMix address, sign in as the owner, go to Settings → Integrations and choose Connect with Zoom."
   }
 }

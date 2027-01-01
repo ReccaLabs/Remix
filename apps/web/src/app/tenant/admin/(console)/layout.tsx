@@ -1,7 +1,7 @@
 import { can } from '@remix/types';
 import { tenantAccess, type SessionResponse } from '@remix/types/api';
 import { ShellTenant } from '@remix/ui';
-import { BookOpen, LayoutDashboard, Menu, PlayCircle, Settings, Users, Wallet } from 'lucide-react';
+import { BookOpen, LayoutDashboard, Menu, PlayCircle, Settings, Users, Video, Wallet } from 'lucide-react';
 import type { Metadata } from 'next';
 import { getTranslations } from 'next-intl/server';
 import type { ReactNode } from 'react';
@@ -63,6 +63,9 @@ export default async function AdminLayout({ children }: { children: ReactNode })
     { href: ADMIN_PATHS.classes, label: t('nav.classes'), icon: <BookOpen /> },
     ...(can(session.user.roles, 'lessons.read')
       ? [{ href: ADMIN_PATHS.lessons, label: t('nav.lessons'), icon: <PlayCircle /> }]
+      : []),
+    ...(can(session.user.roles, 'live.read')
+      ? [{ href: ADMIN_PATHS.live, label: t('nav.live'), icon: <Video /> }]
       : []),
     { href: ADMIN_PATHS.fees, label: t('nav.fees'), icon: <Wallet /> },
     // Settings: owners (General, Theme, Staff) and admins (Halls); nobody else has a page there.

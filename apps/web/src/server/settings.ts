@@ -58,10 +58,18 @@ export async function loadSmsWallet() {
   }
 }
 
+export async function loadZoom() {
+  try {
+    return { ok: true, data: await (await getApi()).call('getZoomConnection') } as const;
+  } catch (err) {
+    return failed('GET /admin/integrations/zoom', err);
+  }
+}
+
 const NO_INDEX = { robots: { index: false, follow: false } } as const;
 
 export async function settingsMetadata(
-  page: 'general' | 'theme' | 'halls' | 'payments' | 'fees' | 'sms',
+  page: 'general' | 'theme' | 'halls' | 'payments' | 'fees' | 'sms' | 'integrations',
 ): Promise<Metadata> {
   const tenant = await getTenant();
   if (tenantAccess(tenant.status).staff !== 'full') return unavailableMetadata();

@@ -19,6 +19,7 @@ import { ReceiptsWorkerModule } from './modules/fees/receipts-worker.module';
 import { MediaWorkerModule } from './modules/slips/media-worker.module';
 import { LessonsWorkerModule } from './modules/lessons/lessons-worker.module';
 import { SmsWorkerModule } from './modules/sms/sms.module';
+import { ZoomWorkerModule } from './modules/zoom/zoom-worker.module';
 
 /**
  * Keeps the worker process alive until shutdown. BullMQ workers (ADR 0012) hold their own
@@ -65,6 +66,7 @@ export class WorkerModule {
               ReceiptsWorkerModule.forRoot(options.config),
               MediaWorkerModule.forRoot(options.config),
               LessonsWorkerModule.forRoot(options.config),
+              ZoomWorkerModule.forRoot(options.config),
               SmsWorkerModule.forRoot(),
             ]
           : []),

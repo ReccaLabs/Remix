@@ -381,13 +381,13 @@ describe('class detail', () => {
 });
 
 describe('settings sections by role', () => {
-  it('owners get General, Theme, Halls and Staff; admins only Halls; the rest nothing', () => {
-    expect(settingsSections(['owner'])).toEqual(['general', 'theme', 'payments', 'fees', 'sms', 'halls', 'staff']);
+  it('owners get General, Theme, Halls, Staff and Integrations; admins only Halls; the rest nothing', () => {
+    expect(settingsSections(['owner'])).toEqual(['general', 'theme', 'payments', 'fees', 'sms', 'halls', 'staff', 'integrations']);
     expect(settingsSections(['admin'])).toEqual(['halls']);
     for (const role of ['teacher', 'cashier', 'gatekeeper'] as const) {
       expect(settingsSections([role]), role).toEqual([]);
     }
-    expect(settingsSections(['teacher', 'owner'])).toEqual(['general', 'theme', 'payments', 'fees', 'sms', 'halls', 'staff']);
+    expect(settingsSections(['teacher', 'owner'])).toEqual(['general', 'theme', 'payments', 'fees', 'sms', 'halls', 'staff', 'integrations']);
   });
 
   it('Settings leads to the first page a person may open', () => {
@@ -407,6 +407,7 @@ describe('settings sections by role', () => {
       'SMS',
       'Halls',
       'Staff and roles',
+      'Integrations',
     ]);
     cleanup();
     await renderServer(SettingsNav({ roles: ['admin'], current: 'halls' }));

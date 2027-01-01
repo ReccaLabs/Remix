@@ -4,7 +4,7 @@ import { z } from 'zod';
  * Queue names, a closed list (ADR 0012). One queue per kind of work so a slow import cannot
  * starve SMS. Add `invoices` / `reminders` here when those phases land.
  */
-export const QUEUES = ['sms', 'imports', 'fees', 'receipts', 'media', 'videos', 'tutes'] as const;
+export const QUEUES = ['sms', 'imports', 'fees', 'receipts', 'media', 'videos', 'tutes', 'zoom'] as const;
 export type QueueName = (typeof QUEUES)[number];
 
 /** Valkey key prefix of every BullMQ key; keeps jobs apart from limiter/cache keys. */
@@ -158,6 +158,19 @@ export function tutesBusinessKey(p: z.output<typeof tutesPayload>): string {
   return `tutes:${p.kind}:${p.tenantId}:${p.tuteId}`;
 }
 
+/**
+ * ADR 0011 §2: the daily tick finds connections whose tokens are old, and `refresh` renews one.
+ * A tenant id and a date only: tokens never go into a job.
+ */
+export const zoomPayload = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('refresh_tick'), tenantId: z.literal(FEES_SYSTEM_TENANT) }),
+  z.strictObject({ kind: z.literal('refresh'), tenantId: lessonTenant, date: z.iso.date() }),
+]);
+export function zoomBusinessKey(p: z.output<typeof zoomPayload>): string {
+  if (p.kind === 'refresh') return `zoom:refresh:${p.tenantId}:${p.date}`;
+  return 'zoom:refresh_tick';
+}
+
 export interface JobDefinition<S extends z.ZodType> {
   schema: S;
   /** The business key: adding the same key twice is a no-op while the job exists. */
@@ -178,6 +191,13 @@ const DAY = 24 * HOUR;
 
 /** Every queue's contract. Keys must match {@link QUEUES} (checked by the type). */
 export const JOBS = {
+  zoom: defineJob({
+    schema: zoomPayload,
+    jobId: (p) => encodeURIComponent(zoomBusinessKey(p)),
+    concurrency: 2,
+    removeOnComplete: { age: DAY, count: 10000 },
+    removeOnFail: { age: 14 * DAY },
+  }),
   videos: defineJob({
     schema: videosPayload,
     jobId: (p) => encodeURIComponent(videosBusinessKey(p)),

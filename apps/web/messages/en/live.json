@@ -1,0 +1,39 @@
+{
+  "meta": {
+    "title": "Live classes"
+  },
+  "title": "Live classes",
+  "subtitle": "Run your online classes on Zoom, with attendance taken for you.",
+  "loadError": {
+    "title": "We couldn't load Live classes",
+    "body": "Check your internet connection and try again.",
+    "retry": "Try again"
+  },
+  "explainer": {
+    "title": "Connect your Zoom account",
+    "body": "ReMix creates each meeting for you, sends join links only to paid students, and pulls attendance back after class.",
+    "plan": "You need a paid Zoom plan (Pro or higher). On a free plan students cannot be registered and meetings stop at 40 minutes.",
+    "connect": "Connect with Zoom",
+    "askOwner": "Only the institute owner can connect Zoom. Ask them to open Settings → Integrations.",
+    "unavailable": "Zoom isn't set up on this ReMix server yet. Please contact ReMix support.",
+    "howTitle": "How it works",
+    "steps": {
+      "signIn": "Sign in to Zoom and allow ReMix",
+      "schedule": "Schedule a class from here",
+      "join": "Paid students see “Join class”",
+      "attendance": "Attendance fills in after class"
+    }
+  },
+  "reconnect": {
+    "badge": "Needs reconnecting",
+    "title": "Reconnect Zoom",
+    "body": "Zoom no longer accepts this connection. The institute owner can connect again in Settings → Integrations.",
+    "action": "Open Integrations"
+  },
+  "connected": {
+    "badge": "Connected",
+    "title": "Zoom is connected",
+    "body": "Scheduling classes from this page is coming next.",
+    "action": "Open Integrations"
+  }
+}

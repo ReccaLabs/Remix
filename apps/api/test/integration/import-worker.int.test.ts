@@ -41,6 +41,7 @@ describe('worker: imports processor (STU-04)', () => {
         'sms',
         'tutes',
         'videos',
+        'zoom',
       ]);
 
       const tenant = await f.tenant('active');

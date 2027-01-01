@@ -22,6 +22,10 @@ export const ALLOW = {
   globalUnique: {
     tenants_student_no_prefix_key:
       'STU-07: student prefixes are globally unique; provisioning is owner-only.',
+    zoom_connections_active_user_key:
+      'ADR 0011 §1: a Zoom user serves one institute. The API answers 409 and names nobody.',
+    zoom_oauth_states_hash_key:
+      'SHA-256 of 256 random bits, looked up before a tenant is known; cannot be guessed or probed.',
     tenants_slug_key: 'Slugs are global: `<slug>.remix.lk` must map to exactly one tenant.',
     tenant_domains_host_key:
       'A host belongs to exactly one tenant. The app role cannot write tenant_domains, so this constraint can never leak another tenant to it.',
@@ -34,12 +38,20 @@ export const ALLOW = {
       'ADR 0010 §6 clean-up fan-out: every tenant UUID, suspended ones included; the jobs use withTenant.',
     video_tenants:
       'ADR 0010 §3 provider webhook: tenant UUID of one exact video id; the app then uses withTenant.',
+    zoom_state_tenant:
+      'ADR 0011 §1 OAuth callback: tenant UUID of one exact state hash; the app then uses withTenant.',
+    zoom_user_tenant:
+      'ADR 0011 §8 webhook: tenant UUID of the institute one Zoom user is connected to, nothing else.',
+    zoom_refresh_tenants:
+      'ADR 0011 §2 daily fan-out: tenant UUIDs whose tokens are old; the jobs use withTenant.',
     resolve_tenant_by_slug: 'TEN-01 host → tenant before a tenant context exists.',
     resolve_tenant_by_domain: 'TEN-01 verified custom domain → tenant.',
   },
   /** Tables with column-limited updates whose RLS binds the app roles but not the owner. */
   notForced: {
     lesson_videos: 'video_tenants() reads it as the owner, before a tenant is known.',
+    zoom_connections: 'zoom_user_tenant() and zoom_refresh_tenants() read it as the owner.',
+    zoom_oauth_states: 'zoom_state_tenant() reads it as the owner, before a tenant is known.',
   },
 } as const;
 
@@ -136,6 +148,18 @@ export const LEDGER_UPDATE_COLUMNS: Readonly<Record<string, readonly string[]>> 
   class_sessions: ['register_closed_at', 'register_closed_by'],
   attendance: ['manual_status', 'manual_by', 'manual_at'],
   attendance_settings: ['late_after_minutes', 'min_present_percent', 'absent_sms'],
+  zoom_connections: [
+    'zoom_user_id',
+    'account_id',
+    'email',
+    'licensed',
+    'capacity',
+    'status',
+    'connected_by',
+    'connected_at',
+    'tokens_refreshed_at',
+  ],
+  zoom_oauth_states: ['used_at'],
 };
 
 /** RLS on, ≥1 policy, tenant_id, tenant-scoped key, owner, updated_at trigger, factory entry. */

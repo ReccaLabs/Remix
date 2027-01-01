@@ -39,6 +39,8 @@ import { SmsModule } from './modules/sms/sms.module';
 import { SlipsModule } from './modules/slips/slips.module';
 import { StorageModule } from './integrations/storage/storage.module';
 import { VideoModule } from './integrations/video/video.module';
+import { MeetingModule } from './integrations/meeting/meeting.module';
+import { ZoomModule } from './modules/zoom/zoom.module';
 import { DbTenantResolver } from './modules/tenancy/db-tenant-resolver';
 import { TenancyModule } from './modules/tenancy/tenancy.module';
 
@@ -128,6 +130,7 @@ export class AppModule {
         JobsModule.forRoot(options.config),
         StorageModule.forRoot(options.config),
         VideoModule.forRoot(options.config),
+        MeetingModule.forRoot(options.config),
         ...(database
           ? [
               DbModule.forRoot(options.config),
@@ -141,6 +144,7 @@ export class AppModule {
               SlipsModule,
               LessonsModule,
               AttendanceModule,
+              ZoomModule,
             ]
           : []),
       ],

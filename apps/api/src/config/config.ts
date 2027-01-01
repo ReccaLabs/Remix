@@ -67,6 +67,15 @@ const VIDEO_REQUIRED = [
   'BUNNY_STREAM_TOKEN_KEY',
 ] as const;
 
+/** The Zoom app's settings that must be given together (ADR 0011 §1). */
+const ZOOM_REQUIRED = [
+  'ZOOM_CLIENT_ID',
+  'ZOOM_CLIENT_SECRET',
+  'ZOOM_WEBHOOK_SECRET_TOKEN',
+] as const;
+
+export const ZOOM_CALLBACK_PATH = '/api/v1/integrations/zoom/callback';
+
 /**
  * True when no real proxy is trusted: empty, `none`, or only loopback. In production the API sits
  * behind the edge proxy and web nodes; trusting none of them makes every client's IP the proxy's,
@@ -176,6 +185,18 @@ const envSchema = z
      */
     BUNNY_LOGS_PULL_ZONE_ID: optional(z.string().regex(/^[1-9]\d{0,11}$/, 'must be the numeric pull zone id')),
     BUNNY_LOGS_ACCOUNT_KEY: optional(z.string().min(16).max(256)),
+    /**
+     * ReMix's Zoom app (ADR 0011): all three or none (then the mock outside production, and no
+     * Zoom in production). The webhook secret is the app's "secret token".
+     */
+    ZOOM_CLIENT_ID: optional(z.string().min(8).max(256)),
+    ZOOM_CLIENT_SECRET: optional(z.string().min(16).max(256)),
+    ZOOM_WEBHOOK_SECRET_TOKEN: optional(z.string().min(16).max(256)),
+    /**
+     * The one redirect address registered with Zoom, on a platform host. Required with the app
+     * settings; without them the local default serves the mock.
+     */
+    ZOOM_REDIRECT_URL: optional(z.url({ protocol: /^https?$/ })),
   })
   .transform((env) => ({
     ...env,
@@ -195,6 +216,31 @@ const envSchema = z
       if (missing.length === 0 || missing.length === names.length) continue;
       for (const name of missing) {
         ctx.addIssue({ code: 'custom', path: [name], message: `required when any ${group} is set` });
+      }
+    }
+    const zoomMissing = ZOOM_REQUIRED.filter((name) => env[name] === undefined);
+    if (zoomMissing.length > 0 && zoomMissing.length < ZOOM_REQUIRED.length) {
+      for (const name of zoomMissing) {
+        ctx.addIssue({ code: 'custom', path: [name], message: 'required when any ZOOM_* is set' });
+      }
+    }
+    if (zoomMissing.length === 0 && !env.ZOOM_REDIRECT_URL) {
+      ctx.addIssue({ code: 'custom', path: ['ZOOM_REDIRECT_URL'], message: 'required with ZOOM_*' });
+    }
+    if (env.ZOOM_REDIRECT_URL) {
+      const url = new URL(env.ZOOM_REDIRECT_URL);
+      if (
+        url.pathname !== ZOOM_CALLBACK_PATH ||
+        url.search ||
+        url.hash ||
+        !env.PLATFORM_HOSTS.includes(url.hostname) ||
+        (env.NODE_ENV === 'production' && (url.protocol !== 'https:' || url.port))
+      ) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['ZOOM_REDIRECT_URL'],
+          message: `must be ${ZOOM_CALLBACK_PATH} on a platform host (https in production)`,
+        });
       }
     }
     const videoKeys = VIDEO_REQUIRED.slice(1).flatMap((name) => env[name] ?? []);
@@ -274,6 +320,16 @@ export interface AppConfig {
   storage: S3StorageConfig | undefined;
   /** Bunny Stream; undefined when not configured (mock outside production). */
   video: BunnyStreamConfig | undefined;
+  /** ReMix's Zoom app; undefined when not configured (mock outside production). */
+  zoom: ZoomAppConfig | undefined;
+  /** The fixed OAuth redirect address. Also gives scheme and port of institute addresses. */
+  zoomRedirectUrl: string;
+}
+
+export interface ZoomAppConfig {
+  clientId: string;
+  clientSecret: string;
+  webhookSecretToken: string;
 }
 
 /** Platform SMS gateways (MSG-01). A gateway with incomplete credentials is simply absent. */
@@ -359,6 +415,19 @@ export function loadConfig(
             forcePathStyle: e.STORAGE_S3_FORCE_PATH_STYLE,
           }
         : undefined,
+    zoom:
+      e.ZOOM_CLIENT_ID && e.ZOOM_CLIENT_SECRET && e.ZOOM_WEBHOOK_SECRET_TOKEN
+        ? {
+            clientId: e.ZOOM_CLIENT_ID,
+            clientSecret: e.ZOOM_CLIENT_SECRET,
+            webhookSecretToken: e.ZOOM_WEBHOOK_SECRET_TOKEN,
+          }
+        : undefined,
+    zoomRedirectUrl:
+      e.ZOOM_REDIRECT_URL ??
+      (e.NODE_ENV === 'production'
+        ? `https://${e.PLATFORM_HOSTS[0] ?? 'admin.invalid'}${ZOOM_CALLBACK_PATH}`
+        : `http://${e.PLATFORM_HOSTS[0] ?? 'admin.localhost'}:3001${ZOOM_CALLBACK_PATH}`),
     video:
       e.BUNNY_STREAM_LIBRARY_ID && e.BUNNY_STREAM_API_KEY && e.BUNNY_STREAM_READ_ONLY_KEY && e.BUNNY_STREAM_TOKEN_KEY
         ? {

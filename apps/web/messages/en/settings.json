@@ -5,7 +5,8 @@
     "halls": "Halls",
     "payments": "Payment settings",
     "fees": "Fee settings",
-    "sms": "SMS wallet"
+    "sms": "SMS wallet",
+    "integrations": "Integrations"
   },
   "nav": {
     "label": "Settings sections",
@@ -15,7 +16,8 @@
     "staff": "Staff and roles",
     "payments": "Payments",
     "fees": "Fees",
-    "sms": "SMS"
+    "sms": "SMS",
+    "integrations": "Integrations"
   },
   "title": "Settings",
   "errors": {
@@ -255,5 +257,54 @@
     "openRequests": "{count, plural, one {# request is waiting for ReMix} other {# requests are waiting for ReMix}}",
     "tooMany": "You already have requests waiting for ReMix. Wait for them to be credited.",
     "lowBalanceBadge": "Low balance"
+  },
+  "integrations": {
+    "subtitle": "Services connected to your institute.",
+    "zoom": {
+      "title": "Zoom",
+      "intro": "Connect your institute's Zoom account so ReMix can run your online classes.",
+      "paidPlan": "You need a paid Zoom plan (Pro or higher). A free Zoom account cannot be connected.",
+      "connect": "Connect with Zoom",
+      "reconnect": "Connect again",
+      "unavailable": "Zoom isn't set up on this ReMix server yet. Please contact ReMix support.",
+      "working": "Finishing the Zoom connection…",
+      "status": {
+        "not_connected": "Not connected",
+        "connected": "Connected",
+        "needs_reconnect": "Needs reconnecting"
+      },
+      "details": "Paid Zoom plan · connected {date}",
+      "capacity": "{count, plural, one {Up to # person in one meeting} other {Up to # people in one meeting}}",
+      "capacityUnknown": "Zoom did not say how many people one meeting holds.",
+      "capabilitiesLabel": "What ReMix uses Zoom for",
+      "capabilities": {
+        "meetings": "Create meetings",
+        "register": "Register students",
+        "attendance": "Read attendance"
+      },
+      "renameTitle": "One more step in Zoom",
+      "renameBody": "In your Zoom settings, turn off “Allow participants to rename themselves”. ReMix cannot change this for you.",
+      "reconnectBody": "Zoom no longer accepts this connection, so ReMix cannot reach your Zoom account. Connect again to continue.",
+      "disconnect": "Disconnect",
+      "dialog": {
+        "title": "Disconnect Zoom?",
+        "body": "ReMix removes its access to {email}. You can connect again later.",
+        "classes": "{count, plural, =0 {No upcoming class has a Zoom meeting.} one {# upcoming class loses its Zoom meeting.} other {# upcoming classes lose their Zoom meetings.}}",
+        "cancel": "Keep connected",
+        "confirm": "Disconnect Zoom"
+      },
+      "connected": "Zoom is connected",
+      "disconnected": "Zoom is disconnected",
+      "problems": {
+        "refused": "Zoom was not connected. You cancelled, or Zoom did not allow it.",
+        "state": "That Zoom request has expired. Choose Connect with Zoom to start again.",
+        "code": "Zoom did not accept the request. Choose Connect with Zoom to start again.",
+        "account": "That is a free (Basic) Zoom account, which cannot register students. Move it to a paid Zoom plan, or sign in to Zoom with a paid account.",
+        "elsewhere": "That Zoom account is connected to another institute on ReMix. Disconnect it there first, or use a different Zoom account.",
+        "alreadyConnected": "A Zoom account is already connected. Disconnect it before connecting another.",
+        "unavailable": "We couldn't reach Zoom. Wait a minute and try again.",
+        "changed": "The number of upcoming classes has changed. Check it and try again."
+      }
+    }
   }
 }

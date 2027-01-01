@@ -43,3 +43,4 @@ export {
   attendanceStatus,
   attendanceSource,
 } from './attendance';
+export { zoomConnections, zoomOauthStates, zoomConnectionStatus } from './zoom';

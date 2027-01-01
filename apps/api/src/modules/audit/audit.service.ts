@@ -77,7 +77,12 @@ export type AuditAction =
   // Attendance (ATT-02). One row per changed mark.
   | 'attendance.mark'
   | 'attendance.register_close'
-  | 'settings.attendance_update';
+  | 'settings.attendance_update'
+  // Zoom (LIV-01/09). Never an email, Zoom id, token or code.
+  | 'settings.zoom_connect'
+  | 'settings.zoom_disconnect'
+  | 'settings.zoom_deauthorized'
+  | 'settings.zoom_needs_reconnect';
 
 export interface AuditEntry {
   action: AuditAction;
