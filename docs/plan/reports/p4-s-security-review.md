@@ -65,13 +65,24 @@ Run on 1 Jan 2027, on a temporary stack of its own:
 | api, S3 and Valkey tests | 3 and 14 passed |
 | web, tests of Lessons admin, proxy, security headers and player messages | 65 passed |
 
+## Full run after the review
+
+Later on 1 Jan 2027, after `main` (two dependency updates) was merged into this branch:
+
+| Gate | Result |
+| --- | --- |
+| Lint, and typecheck of every package | pass |
+| Tests: api 1,189 (637 unit, 535 integration, 17 S3 and Valkey), db 582, web 579, types 160, site 77, ui 59 | 2,646 passed |
+| Builds: api, web, site | pass |
+| Playwright journeys, desktop | 34 passed, 1 skipped |
+| Playwright journeys, phone size | 36 passed, 1 skipped |
+
+The skipped one is the Zoom part of J-05 (Phase 5). The journeys use the mock video provider and installed Chrome.
+
 ## Not run
 
-- Playwright journeys, including J-05 and J-06
-- The full `pnpm test`: the other API integration tests and most web tests
-- `pnpm build`
-- The phone and 360 px checks
-- CI, because there is no pull request
+- CI, because there is no pull request. That includes the API image, the dependency audit, and the secret and code scans
+- The check on a real phone
 - Anything against a real Bunny account
 
 ## Review these files first

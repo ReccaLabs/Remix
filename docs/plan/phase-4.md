@@ -50,4 +50,4 @@ Order: 4-A → (4-B ∥ 4-C) → (4-D ∥ 4-F) → 4-E → 4-G → 4-S.
 | 4-F Progress + usage | built, waiting for review; GB needs Bunny's logs switched on ([report](reports/p4-f-progress-usage.md)) |
 | 4-E Student UI | built on the mock player, waiting for review and a check with the real Bunny player ([report](reports/p4-e-student-lessons.md)) |
 | 4-G Journeys | built: J-05 extended, J-06 on the mock provider, 360 px check; waiting for review. J-06 with real Bunny and the test on a real phone are open ([report](reports/p4-g-journeys.md)) |
-| 4-S | code review and fixes done; a person still has to review it. Two Bunny settings must be proven before go-live, and there is no storage limit yet ([report](reports/p4-s-security-review.md)) |
+| 4-S | code review and fixes done, and the full tests, builds and journeys pass with `main` merged in; a person still has to review it. Two Bunny settings must be proven before go-live, and there is no storage limit yet ([report](reports/p4-s-security-review.md)) |
