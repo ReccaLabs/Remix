@@ -232,6 +232,20 @@
       "when": 1798795089058,
       "tag": "0032_lesson_file_cleanup",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1798799285465,
+      "tag": "0033_attendance",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1798799286050,
+      "tag": "0034_attendance_rls",
+      "breakpoints": true
     }
   ]
 }

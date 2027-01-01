@@ -35,3 +35,11 @@ export {
   tuteStatus,
   tuteFailure,
 } from './lessons';
+export {
+  classSessions,
+  attendance,
+  attendanceSettings,
+  sessionStatus,
+  attendanceStatus,
+  attendanceSource,
+} from './attendance';

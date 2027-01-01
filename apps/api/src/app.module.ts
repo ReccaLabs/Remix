@@ -34,6 +34,7 @@ import { ImportsModule } from './modules/imports/imports.module';
 import { PeopleModule } from './modules/people/people.module';
 import { FeesModule } from './modules/fees/fees.module';
 import { LessonsModule } from './modules/lessons/lessons.module';
+import { AttendanceModule } from './modules/attendance/attendance.module';
 import { SmsModule } from './modules/sms/sms.module';
 import { SlipsModule } from './modules/slips/slips.module';
 import { StorageModule } from './integrations/storage/storage.module';
@@ -139,6 +140,7 @@ export class AppModule {
               SmsModule,
               SlipsModule,
               LessonsModule,
+              AttendanceModule,
             ]
           : []),
       ],

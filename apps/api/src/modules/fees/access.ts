@@ -33,3 +33,16 @@ export function canAccess(db: Db, tenantId: string, studentId: string, classId: 
   const date = monthSchema.parse(month.length === 7 ? `${month}-01` : month);
   return withTenant(db, tenantId, async (tx) => (await monthAccess(tx, studentId, classId)).get(date)?.unlocked ?? false);
 }
+
+/**
+ * The same rule as {@link monthAccess} for a whole class and month at once (`YYYY-MM-01`): the
+ * students who may open that month's paid content. Keep both queries in step.
+ */
+export async function paidStudentIds(tx: Tx, classId: string, month: string): Promise<Set<string>> {
+  const { rows } = await tx.execute<{ student_id: string }>(sql`
+    select distinct i.student_id
+    from public.invoice_lines l join public.invoices i on i.tenant_id = l.tenant_id and i.id = l.invoice_id
+    where l.class_id = ${classId}::uuid and l.month = ${month}::date and l.voided_at is null
+      and ${paidOnLine} >= l.amount_cents`);
+  return new Set(rows.map((r) => r.student_id));
+}

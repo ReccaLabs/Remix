@@ -73,7 +73,11 @@ export type AuditAction =
   | 'lesson.tute_add'
   | 'lesson.tute_remove'
   | 'settings.theme_update'
-  | 'settings.general_update';
+  | 'settings.general_update'
+  // Attendance (ATT-02). One row per changed mark.
+  | 'attendance.mark'
+  | 'attendance.register_close'
+  | 'settings.attendance_update';
 
 export interface AuditEntry {
   action: AuditAction;

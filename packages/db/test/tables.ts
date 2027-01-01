@@ -105,6 +105,11 @@ export interface World {
   lessonProgressId: string;
   usageDailyId: string;
   lessonId: string;
+  classSessionId: string;
+  /** A session nobody is on yet: the `fresh` attendance row goes here. */
+  spareClassSessionId: string;
+  attendanceId: string;
+  attendanceSettingsId: string;
 }
 
 type Row = Record<string, unknown>;
@@ -367,7 +372,49 @@ const freshUsageDaily = (w: World): Row => ({
   video_delivered_bytes: 5_000_000,
 });
 
+const freshClassSession = (w: World): Row => ({
+  tenant_id: w.tenantId,
+  class_id: w.classId,
+  starts_at: '2026-10-17T02:30:00Z',
+  duration_minutes: 120,
+  place: 'hall',
+});
+const freshAttendance = (w: World): Row => ({
+  tenant_id: w.tenantId,
+  session_id: w.spareClassSessionId,
+  student_id: w.studentUserId,
+  manual_status: 'present',
+  manual_by: w.staffUserId,
+  manual_at: new Date(),
+});
+
 export const TABLES = {
+  class_sessions: {
+    access: 'projection',
+    tenantColumn: 'tenant_id',
+    key: (w) => ({ id: w.classSessionId }),
+    fresh: freshClassSession,
+    // `register_closed_by` is not insertable by the app: attendance.test.ts covers it.
+    crossTenantRefs: { class: (a, b) => ({ ...freshClassSession(a), class_id: b.classId }) },
+  },
+  attendance: {
+    access: 'projection',
+    tenantColumn: 'tenant_id',
+    key: (w) => ({ id: w.attendanceId }),
+    fresh: freshAttendance,
+    crossTenantRefs: {
+      session: (a, b) => ({ ...freshAttendance(a), session_id: b.spareClassSessionId }),
+      student: (a, b) => ({ ...freshAttendance(a), student_id: b.studentUserId }),
+      manualBy: (a, b) => ({ ...freshAttendance(a), manual_by: b.staffUserId }),
+    },
+  },
+  attendance_settings: {
+    access: 'projection',
+    singleton: true,
+    tenantColumn: 'tenant_id',
+    key: (w) => ({ id: w.attendanceSettingsId }),
+    fresh: (w) => ({ tenant_id: w.tenantId }),
+  },
   lesson_progress: {
     access: 'projection',
     tenantColumn: 'tenant_id',
@@ -1386,7 +1433,46 @@ export async function createWorld(owner: Db, label: string, includeLedger = true
       await tx.insert(schema.usageDaily).values({ tenantId, day: '2026-10-01' }).returning(),
       'usage day',
     );
+    const sessions = await tx
+      .insert(schema.classSessions)
+      .values(
+        ['2026-10-03T02:30:00Z', '2026-10-10T02:30:00Z'].map((at) => ({
+          tenantId,
+          classId: klass.id,
+          startsAt: new Date(at),
+          durationMinutes: 120,
+          place: 'hall' as const,
+        })),
+      )
+      .returning({ id: schema.classSessions.id });
+    const [classSession, spareClassSession] = sessions;
+    if (!classSession || !spareClassSession) throw new Error('class session insert failed');
+    const mark = one(
+      await tx
+        .insert(schema.attendance)
+        .values({
+          tenantId,
+          sessionId: classSession.id,
+          studentId: student.id,
+          manualStatus: 'present',
+          manualBy: staff.id,
+          manualAt: new Date(),
+        })
+        .returning({ id: schema.attendance.id }),
+      'attendance',
+    );
+    const attendanceSettings = one(
+      await tx
+        .insert(schema.attendanceSettings)
+        .values({ tenantId })
+        .returning({ id: schema.attendanceSettings.id }),
+      'attendance settings',
+    );
     return {
+      classSessionId: classSession.id,
+      spareClassSessionId: spareClassSession.id,
+      attendanceId: mark.id,
+      attendanceSettingsId: attendanceSettings.id,
       lessonProgressId: progress.id,
       usageDailyId: usage.id,
       cardId: card.id,
