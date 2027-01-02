@@ -20,7 +20,9 @@ import {
   assertTeacher,
   classNotFound,
   inIds,
+  slotsOverlap,
   validation,
+  type Slot,
 } from './class-support';
 
 const { classes, classSchedules, enrollments, halls, students, tenantUsers, staffRoles } = schema;
@@ -200,6 +202,7 @@ export class ClassesService {
       assertSchedule(body.schedule);
       if (body.teacherId) await assertTeacher(tx, body.teacherId);
       if (body.hallId) await this.assertHall(tx, body.hallId);
+      if (body.hallId) await this.assertHallFree(tx, tenantId, body.hallId, body.schedule);
 
       const [row] = await tx
         .insert(classes)
@@ -265,6 +268,15 @@ export class ClassesService {
       if (place === 'online') {
         if (body.hallId) throw validation('hallId', 'Online classes have no hall');
         hallId = null;
+      }
+
+      // Only a new hall or new times are checked: a class that is already double booked can
+      // still be renamed or repriced.
+      if (hallId && !current.archivedAt) {
+        const saved = await this.slotsOf(tx, classId);
+        const slots = body.schedule ?? saved;
+        if (hallId !== current.hallId || !sameSlots(slots, saved))
+          await this.assertHallFree(tx, tenantId, hallId, slots, { id: classId });
       }
 
       const changes: Partial<typeof classes.$inferInsert> = { hallId };
@@ -480,7 +492,12 @@ export class ClassesService {
         ]);
         await this.audit.recordMany(tx, tenantId, entries);
         // FEE-01: the current month's line exists as soon as the student is enrolled.
-        await generateInvoices(tx, monthStart(now), now, created.map((e) => e.id));
+        await generateInvoices(
+          tx,
+          monthStart(now),
+          now,
+          created.map((e) => e.id),
+        );
       }
       return { enrolled: toEnrol.length, skipped };
     });
@@ -701,6 +718,58 @@ export class ClassesService {
     };
   }
 
+  private async slotsOf(tx: Tx, classId: string): Promise<Slot[]> {
+    return tx
+      .select({
+        weekday: classSchedules.weekday,
+        startTime: classSchedules.startTime,
+        durationMinutes: classSchedules.durationMinutes,
+      })
+      .from(classSchedules)
+      .where(eq(classSchedules.classId, classId))
+      .orderBy(asc(classSchedules.weekday), asc(classSchedules.startTime));
+  }
+
+  /**
+   * A hall holds one class at a time. Archived classes free their times. The refusal points at the
+   * slot (`schedule.N.hall`) and its message is the name of the class that has the hall.
+   */
+  private async assertHallFree(
+    tx: Tx,
+    tenantId: string,
+    hallId: string,
+    slots: readonly Slot[],
+    self?: { id: string },
+  ): Promise<void> {
+    if (slots.length === 0) return;
+    // Two saves for one hall at once: the second waits and then sees the first.
+    await tx.execute(
+      sql`select pg_advisory_xact_lock(hashtextextended(${`hall:${tenantId}:${hallId}`}, 0))`,
+    );
+    const booked = await tx
+      .select({
+        classId: classes.id,
+        name: classes.name,
+        weekday: classSchedules.weekday,
+        startTime: classSchedules.startTime,
+        durationMinutes: classSchedules.durationMinutes,
+      })
+      .from(classSchedules)
+      .innerJoin(
+        classes,
+        and(eq(classes.tenantId, classSchedules.tenantId), eq(classes.id, classSchedules.classId)),
+      )
+      .where(and(eq(classes.hallId, hallId), isNull(classes.archivedAt)))
+      .orderBy(asc(classSchedules.weekday), asc(classSchedules.startTime));
+    for (const [i, slot] of slots.entries()) {
+      // The class's own saved times are being replaced; its new ones must not clash either.
+      const other =
+        booked.find((b) => b.classId !== self?.id && slotsOverlap(slot, b)) ??
+        (slots.some((s, j) => j < i && slotsOverlap(s, slot)) ? { name: '' } : undefined);
+      if (other) throw validation(`schedule.${i}.hall`, other.name);
+    }
+  }
+
   private async assertHall(tx: Tx, hallId: string): Promise<void> {
     const [row] = await tx.select({ id: halls.id }).from(halls).where(eq(halls.id, hallId));
     if (!row) throw validation('hallId', 'Choose an existing hall');
@@ -710,3 +779,9 @@ export class ClassesService {
 const enrollmentNotFound = () => new AppException('NOT_FOUND', 404, 'Enrolment not found');
 const alreadyEnrolled = () =>
   new AppException('CONFLICT', 409, 'This student is already enrolled in that class');
+
+const slotKey = (s: Slot) => `${s.weekday}@${s.startTime.slice(0, 5)}+${s.durationMinutes}`;
+
+/** The same weekly times, in any order. */
+const sameSlots = (a: readonly Slot[], b: readonly Slot[]) =>
+  a.map(slotKey).sort().join() === b.map(slotKey).sort().join();

@@ -49,6 +49,8 @@ export function ClassForm(
   const edit = props.mode === 'edit';
   const [failure, setFailure] = useState<ActionError | null>(null);
   const [navigating, setNavigating] = useState(false);
+  /** Field → the class that already has the hall at that time. */
+  const [bookedBy, setBookedBy] = useState<Record<string, string>>({});
 
   const {
     register,
@@ -65,7 +67,10 @@ export function ClassForm(
   const busy = isSubmitting || navigating;
   const err = (path: Path<ClassFormValues>) => {
     const message = (readNested(errors, path) as { message?: string } | undefined)?.message;
-    return message ? t(`errors.${message as 'invalid'}`) : undefined;
+    if (!message) return undefined;
+    if (message !== 'hallBooked') return t(`errors.${message as 'invalid'}`);
+    const name = bookedBy[path];
+    return name ? t('errors.hallBooked', { name }) : t('errors.timesOverlap');
   };
 
   // A teacher who is no longer in the list (left, or the list is partial) stays selectable.
@@ -104,10 +109,14 @@ export function ClassForm(
       const code = actionError(error);
       const server = fieldErrors(error);
       if (code === 'validation' && Object.keys(server).length > 0) {
-        for (const path of Object.keys(server)) {
+        const names: Record<string, string> = {};
+        for (const [path, detail] of Object.entries(server)) {
           const { field, message } = serverClassField(path);
+          // For a booked hall the API's detail is the other class's name.
+          if (message === 'hallBooked') names[field] = detail;
           setError(field as Path<ClassFormValues>, { type: 'server', message });
         }
+        setBookedBy(names);
       } else {
         setFailure(code);
       }
@@ -217,14 +226,14 @@ export function ClassForm(
       </Section>
 
       <Section title={t('sections.schedule')}>
-        <p className="text-muted m-0 text-sm">{t('schedule.hint')}</p>
+        <p className="m-0 text-sm text-muted">{t('schedule.hint')}</p>
         {slots.fields.length === 0 ? (
-          <p className="text-muted m-0 text-sm">{t('schedule.empty')}</p>
+          <p className="m-0 text-sm text-muted">{t('schedule.empty')}</p>
         ) : null}
         <ul className="m-0 flex list-none flex-col gap-3 p-0">
           {slots.fields.map((field, index) => (
             <li key={field.id}>
-              <fieldset className="border-line bg-canvas m-0 grid gap-3 rounded-lg border p-3 sm:grid-cols-[1fr_1fr_1fr_auto] sm:items-start">
+              <fieldset className="m-0 grid gap-3 rounded-lg border border-line bg-canvas p-3 sm:grid-cols-[1fr_1fr_1fr_auto] sm:items-start">
                 <legend className="sr-only">{t('schedule.row', { number: index + 1 })}</legend>
                 <Field label={t('schedule.weekday')}>
                   <Select {...register(`schedule.${index}.weekday`)}>
@@ -272,7 +281,7 @@ export function ClassForm(
             {t('schedule.add')}
           </Button>
           {slots.fields.length >= MAX_SLOTS ? (
-            <span className="text-muted text-sm">{t('schedule.limit')}</span>
+            <span className="text-sm text-muted">{t('schedule.limit')}</span>
           ) : null}
         </div>
       </Section>
@@ -308,8 +317,8 @@ function durationOptions(current: string): number[] {
 
 function Section({ title, children }: { title: ReactNode; children: ReactNode }) {
   return (
-    <section className="bg-surface border-line flex flex-col gap-4 rounded-lg border p-4 lg:p-6">
-      <h2 className="m-0 text-lg font-semibold leading-6">{title}</h2>
+    <section className="flex flex-col gap-4 rounded-lg border border-line bg-surface p-4 lg:p-6">
+      <h2 className="m-0 text-lg leading-6 font-semibold">{title}</h2>
       {children}
     </section>
   );

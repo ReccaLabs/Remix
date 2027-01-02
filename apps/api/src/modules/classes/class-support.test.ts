@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { AppException } from '../../common/errors/app-exception';
-import { addDays, assertSchedule, isoWeekday, mondayOf, monthOf } from './class-support';
+import {
+  addDays,
+  assertSchedule,
+  isoWeekday,
+  mondayOf,
+  monthOf,
+  slotsOverlap,
+} from './class-support';
 
 describe('calendar helpers (Asia/Colombo dates as plain YYYY-MM-DD)', () => {
   it('isoWeekday: Monday is 1, Sunday is 7', () => {
@@ -52,5 +59,27 @@ describe('assertSchedule', () => {
       expect(error).toBeInstanceOf(AppException);
       expect((error as AppException).errors?.[0]?.path).toBe('schedule.2.startTime');
     }
+  });
+});
+
+describe('slotsOverlap (one hall, one class at a time)', () => {
+  const slot = (weekday: number, startTime: string, durationMinutes = 120) => ({
+    weekday,
+    startTime,
+    durationMinutes,
+  });
+
+  it.each([
+    ['the same time', slot(6, '08:00'), slot(6, '08:00'), true],
+    ['one starting inside the other', slot(6, '08:00', 180), slot(6, '09:00'), true],
+    ['one inside the other', slot(6, '08:00', 300), slot(6, '09:00', 60), true],
+    ['one starting as the other ends', slot(6, '08:00'), slot(6, '10:00'), false],
+    ['another day', slot(6, '08:00'), slot(7, '08:00'), false],
+    ['past midnight into the next day', slot(1, '23:00'), slot(2, '00:30'), true],
+    ['past midnight from Sunday into Monday', slot(7, '23:00'), slot(1, '00:30'), true],
+    ['seconds, as the database gives them', slot(6, '08:00:00'), slot(6, '09:00'), true],
+  ])('%s', (_, a, b, expected) => {
+    expect(slotsOverlap(a, b)).toBe(expected);
+    expect(slotsOverlap(b, a)).toBe(expected);
   });
 });

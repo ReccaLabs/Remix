@@ -176,7 +176,9 @@
       "onlineNoHall": "Online classes have no hall.",
       "duplicateTime": "This day and time is listed twice.",
       "teacherInvalid": "Choose a teacher from your staff.",
-      "hallInvalid": "Choose a hall from the list."
+      "hallInvalid": "Choose a hall from the list.",
+      "hallBooked": "The hall is already booked then by {name}. Choose another time or hall.",
+      "timesOverlap": "This time overlaps another time of this class in the same hall."
     },
     "submitNew": "Create class",
     "submitEdit": "Save changes",

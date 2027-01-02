@@ -64,7 +64,7 @@ describe('admin classes (CLS-01/02/03) against Postgres', () => {
     startsOn: '2026-11-01',
     schedule: [
       { weekday: 7, startTime: '08:00', durationMinutes: 180 },
-      { weekday: 3, startTime: '19:00', durationMinutes: 120 },
+      { weekday: 3, startTime: '16:00', durationMinutes: 120 },
     ],
     ...over,
   });
@@ -272,7 +272,7 @@ describe('admin classes (CLS-01/02/03) against Postgres', () => {
         startsOn: '2026-11-01',
         studentCount: 0,
         schedule: [
-          { weekday: 3, startTime: '19:00', durationMinutes: 120 },
+          { weekday: 3, startTime: '16:00', durationMinutes: 120 },
           { weekday: 7, startTime: '08:00', durationMinutes: 180 },
         ],
       });
@@ -426,6 +426,95 @@ describe('admin classes (CLS-01/02/03) against Postgres', () => {
     });
   });
 
+  describe('one class per hall at a time', () => {
+    const at = (startTime: string, weekday = 4) => [{ weekday, startTime, durationMinutes: 120 }];
+    let hall: string;
+    const book = (over: Record<string, unknown> = {}) =>
+      owner().post(
+        LIST,
+        payload({
+          name: 'Booker',
+          teacherId: null,
+          hallId: hall,
+          schedule: at('08:00'),
+          ...over,
+        }),
+      );
+    const clash = (res: Awaited<ReturnType<Api['post']>>) =>
+      expectProblem(res, 400, 'VALIDATION_FAILED').errors;
+
+    beforeAll(async () => {
+      hall = await f.hall(tenant, 'Booking hall', 100);
+      expect((await book({ name: 'Holder' })).status).toBe(201);
+    });
+
+    it('refuses an overlapping time and names the class that has the hall', async () => {
+      expect(clash(await book({ schedule: at('09:00') }))).toEqual([
+        { path: 'schedule.0.hall', message: 'Holder' },
+      ]);
+      // The second time is the one in the way.
+      const two = [...at('08:00', 5), ...at('07:00')];
+      expect(clash(await book({ schedule: two }))?.[0]?.path).toBe('schedule.1.hall');
+    });
+
+    it('allows a time that starts when the other ends, another hall, and online', async () => {
+      expect((await book({ schedule: at('10:00') })).status).toBe(201);
+      const second = await f.hall(tenant, 'Second hall', 100);
+      expect((await book({ hallId: second })).status).toBe(201);
+      expect((await book({ place: 'online', hallId: null })).status).toBe(201);
+    });
+
+    it('refuses two times of one class that overlap in the hall', async () => {
+      const own = [...at('08:00', 2), ...at('09:00', 2)];
+      expect(clash(await book({ schedule: own }))).toEqual([
+        { path: 'schedule.1.hall', message: '' },
+      ]);
+    });
+
+    it('checks a new time or hall on edit, and lets other edits through', async () => {
+      const first = await book({ schedule: at('14:00') });
+      expect(first.status, JSON.stringify(first.body)).toBe(201);
+      const id = first.body.id as string;
+      expect(clash(await owner().patch(one(id), { schedule: at('08:30') }))?.[0]?.message).toBe(
+        'Holder',
+      );
+      // Its own saved time is not in its way.
+      expect((await owner().patch(one(id), { schedule: at('14:30') })).status).toBe(200);
+      const elsewhere = await f.hall(tenant, 'Third hall', 100);
+      const away = (await book({ hallId: elsewhere })).body.id as string;
+      expect(clash(await owner().patch(one(away), { hallId: hall }))?.[0]?.message).toBe('Holder');
+
+      // Booked twice before this rule: renaming it, with the form's unchanged times, still works.
+      const old = await f.klass(tenant, {
+        name: 'Booked before the rule',
+        feeCents: 1,
+        hallId: hall,
+        schedules: [[4, '08:00', 120]],
+      });
+      const res = await owner().patch(one(old), {
+        name: 'Renamed',
+        hallId: hall,
+        schedule: at('08:00'),
+      });
+      expect(res.status).toBe(200);
+    });
+
+    it('frees the hall when a class is archived', async () => {
+      const id = (await book({ schedule: at('18:00') })).body.id as string;
+      expect((await book({ schedule: at('18:00') })).status).toBe(400);
+      expect((await owner().post(`${one(id)}/archive`)).status).toBe(204);
+      expect((await book({ schedule: at('18:00') })).status).toBe(201);
+    });
+
+    it('lets only one of two saves at the same moment take the hall', async () => {
+      const results = await Promise.all([
+        book({ schedule: at('20:00') }),
+        book({ schedule: at('20:00') }),
+      ]);
+      expect(results.map((r) => r.status).sort()).toEqual([201, 400]);
+    });
+  });
+
   describe('POST /admin/classes/:id/archive', () => {
     it('hides the class from the default list, keeps enrolments readable, audits once', async () => {
       const id = await f.klass(tenant, { name: 'Soon archived', feeCents: 1 });
@@ -536,7 +625,7 @@ describe('admin classes (CLS-01/02/03) against Postgres', () => {
         expectProblem(await as.patch(one(physics), { name: 'Hacked' }), 403, 'FORBIDDEN');
         expectProblem(await as.post(`${one(revision)}/archive`), 403, 'FORBIDDEN');
       }
-      const res = await staff.admin.api.post(LIST, payload({ name: 'By admin' }));
+      const res = await staff.admin.api.post(LIST, payload({ name: 'By admin', schedule: [] }));
       expect(res.status).toBe(201);
     });
 

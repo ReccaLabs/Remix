@@ -168,6 +168,26 @@ describe('ClassForm — create', () => {
     expect(router.push).not.toHaveBeenCalled();
   });
 
+  it('says which class already has the hall', async () => {
+    const user = userEvent.setup();
+    stubFetch(() =>
+      problem(400, 'VALIDATION_FAILED', {
+        errors: [{ path: 'schedule.0.hall', message: '2027 A/L Physics Theory' }],
+      }),
+    );
+    wrap(<ClassForm {...props} />);
+    await user.type(screen.getByLabelText('Class name'), 'X');
+    await user.type(screen.getByLabelText('Grade or A/L year'), 'Y');
+    await user.type(screen.getByLabelText('Monthly fee (LKR)'), '100');
+    await user.click(screen.getByRole('button', { name: 'Add a time' }));
+    await user.type(screen.getByLabelText('Starts at'), '09:00');
+    await user.click(screen.getByRole('button', { name: 'Create class' }));
+    expect(
+      await screen.findByText(/already booked then by 2027 A\/L Physics Theory/),
+    ).toBeInTheDocument();
+    expect(router.push).not.toHaveBeenCalled();
+  });
+
   it('points to Settings when there are no halls yet', () => {
     wrap(<ClassForm mode="create" halls={[]} teachers={[]} />);
     expect(screen.getByRole('link', { name: 'Add a hall' })).toHaveAttribute(

@@ -66,6 +66,22 @@ export function assertSchedule(schedule: readonly Slot[]): void {
   }
 }
 
+const WEEK_MINUTES = 7 * 1440;
+
+const minuteOfWeek = ({ weekday, startTime }: Slot): number => {
+  const [hours = 0, minutes = 0] = startTime.split(':').map(Number);
+  return (weekday - 1) * 1440 + hours * 60 + minutes;
+};
+
+/**
+ * Whether two weekly slots are ever on at once. A slot that ends when the other starts is free,
+ * and one that runs past midnight (also Sunday into Monday) counts into the next day.
+ */
+export function slotsOverlap(a: Slot, b: Slot): boolean {
+  const after = (minuteOfWeek(b) - minuteOfWeek(a) + WEEK_MINUTES) % WEEK_MINUTES;
+  return after < a.durationMinutes || WEEK_MINUTES - after < b.durationMinutes;
+}
+
 // ---- dates (all calendar maths on `YYYY-MM-DD` strings, no time zones involved) -------------
 
 export function addDays(date: string, days: number): string {

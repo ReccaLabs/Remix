@@ -204,7 +204,8 @@ export interface ClassIssue {
     | 'onlineNoHall'
     | 'duplicateTime'
     | 'teacherInvalid'
-    | 'hallInvalid';
+    | 'hallInvalid'
+    | 'hallBooked';
 }
 
 /** Checks the form with the API's own schemas (create or edit) before anything is sent. */
@@ -248,6 +249,8 @@ export function serverClassField(path: string): { field: string; message: ClassI
   if (path === 'feeCents') return { field: 'fee', message: 'feeInvalid' };
   if (path === 'teacherId') return { field: 'teacherId', message: 'teacherInvalid' };
   if (path === 'hallId') return { field: 'hallId', message: 'hallInvalid' };
+  const booked = /^(schedule\.\d+)\.hall$/.exec(path)?.[1];
+  if (booked) return { field: `${booked}.startTime`, message: 'hallBooked' };
   if (/^schedule\.\d+\.startTime$/.test(path)) return { field: path, message: 'duplicateTime' };
   return { field: path, message: 'invalid' };
 }
