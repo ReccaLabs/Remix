@@ -27,13 +27,135 @@
   "reconnect": {
     "badge": "Needs reconnecting",
     "title": "Reconnect Zoom",
-    "body": "Zoom no longer accepts this connection. The institute owner can connect again in Settings → Integrations.",
+    "body": "Zoom no longer accepts this connection, so new meetings and registrations wait. The institute owner can connect again in Settings → Integrations.",
     "action": "Open Integrations"
   },
-  "connected": {
-    "badge": "Connected",
-    "title": "Zoom is connected",
-    "body": "Scheduling classes from this page is coming next.",
+  "notConnected": {
+    "badge": "Not connected",
+    "title": "Zoom is not connected",
+    "body": "Classes stay planned. Meetings and join links are made once the owner connects Zoom again.",
     "action": "Open Integrations"
+  },
+  "account": "Zoom · {email}",
+  "zoomConnected": "Zoom connected",
+  "ranges": {
+    "label": "Which classes",
+    "this_week": "This week",
+    "next_week": "Next week",
+    "past": "Past"
+  },
+  "columns": {
+    "day": "Day",
+    "time": "Time",
+    "class": "Class",
+    "invited": "Invited",
+    "status": "Status",
+    "open": "Details"
+  },
+  "caption": "Live classes",
+  "today": "Today",
+  "later": "Later",
+  "open": "Open",
+  "openClass": "Open {name}, {day}",
+  "invited": "{count, plural, one {# invited} other {# invited}}",
+  "weekly": "Every week",
+  "status": {
+    "live": "Live now",
+    "soon": "Starts in {minutes} min",
+    "scheduled": "Scheduled",
+    "ended": "Ended",
+    "attended": "Ended · {count} attended",
+    "cancelled": "Cancelled"
+  },
+  "meeting": {
+    "ready": "Zoom meeting ready",
+    "pending": "Zoom meeting is made 14 days before",
+    "pendingSoon": "Making the Zoom meeting",
+    "failed": "Zoom did not make the meeting. ReMix keeps trying.",
+    "not_connected": "Zoom is not connected"
+  },
+  "empty": {
+    "this_week": {
+      "title": "No live classes this week",
+      "body": "Schedule one and paid students get their own join link."
+    },
+    "next_week": {
+      "title": "No live classes next week",
+      "body": "Weekly classes appear here by themselves."
+    },
+    "past": {
+      "title": "No past live classes",
+      "body": "Classes show here after they end."
+    }
+  },
+  "pages": {
+    "previous": "Previous",
+    "next": "Next",
+    "position": "Page {page} of {pages}"
+  },
+  "schedule": {
+    "button": "Schedule live class",
+    "title": "Schedule live class",
+    "class": "Class",
+    "chooseClass": "Choose a class",
+    "date": "Date",
+    "start": "Start",
+    "duration": "Duration",
+    "repeat": "Repeat every week",
+    "until": "Last date",
+    "untilHint": "Leave empty to repeat until you cancel it.",
+    "optional": "optional",
+    "note": "Students who have paid are registered automatically and join as “Name · student number”.",
+    "submit": "Schedule",
+    "cancel": "Cancel",
+    "done": "Live class scheduled",
+    "noClasses": "Only online and hybrid classes can be live. Change a class's place under Classes."
+  },
+  "duration": "{hours, plural, =0 {{minutes} min} one {# h} other {# h}}{hours, plural, =0 {} other {{minutes, plural, =0 {} other { # min}}}}",
+  "detail": {
+    "back": "All live classes",
+    "invitedTitle": "Invited",
+    "invitedBody": "Enrolled students who have paid this month.",
+    "capacity": "{invited} invited, but your Zoom plan holds {capacity} in one meeting. Some will not get in.",
+    "startTitle": "Start the class",
+    "startBody": "Opens Zoom as the host. Do not share that page: whoever has it controls the meeting.",
+    "start": "Start in Zoom",
+    "change": "Change time",
+    "cancelClass": "Cancel class",
+    "cancelledBody": "This class was cancelled. Students see it as cancelled, and nobody is marked absent.",
+    "endedBody": "This class has ended."
+  },
+  "change": {
+    "title": "Change this class",
+    "body": "Only this date changes. Join links keep working.",
+    "submit": "Save",
+    "cancel": "Keep as it is",
+    "done": "Class changed"
+  },
+  "cancel": {
+    "title": "Cancel this class?",
+    "body": "Join links stop working and the Zoom meeting is deleted. No SMS is sent. This cannot be undone.",
+    "scope": "Which dates",
+    "this": "Only this date",
+    "thisAndLater": "This and all later dates",
+    "reason": "Reason students see",
+    "submit": "Cancel class",
+    "keep": "Keep class",
+    "done": "Class cancelled"
+  },
+  "errors": {
+    "classId": "Choose an online or hybrid class.",
+    "date": "Choose a date from today up to 8 weeks ahead, on or after the class's first day.",
+    "startTime": "Choose a time that has not passed.",
+    "durationMinutes": "Choose a duration.",
+    "repeatUntil": "Choose a last date on or after the first class.",
+    "overlap": "Another live class is planned at that time, or this class can no longer be changed.",
+    "forbidden": "You are not allowed to do this.",
+    "notFound": "This class was not found. Reload the page.",
+    "rateLimited": "Too many tries. Wait a little and try again.",
+    "network": "Check your internet connection and try again.",
+    "zoomDown": "Zoom is not answering. Try again in a minute.",
+    "startNotYet": "This class cannot be started yet or any more.",
+    "unexpected": "Something went wrong. Try again."
   }
 }

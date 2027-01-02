@@ -7,6 +7,7 @@ import { APP_CONFIG, type AppConfig } from '../config/config';
 import { BullJobProducer, JOB_PRODUCER, UnavailableJobProducer } from './job-producer';
 import { JobWorkers } from './job-workers';
 import { ProcessorRegistry } from './processor-registry';
+import { LiveJobRunner } from '../modules/live/live-jobs';
 import { ImportRunner } from '../modules/imports/import-runner';
 import { ReceiptJobRunner } from '../modules/fees/receipt-jobs';
 import { TuteJobRunner } from '../modules/lessons/tute-jobs';
@@ -46,6 +47,7 @@ export class JobsModule {
                   media?: MediaJobRunner,
                   videos?: VideoJobRunner,
                   tutes?: TuteJobRunner,
+                  live?: LiveJobRunner,
                 ) =>
                   new InlineJobProducer(
                     {
@@ -61,6 +63,7 @@ export class JobsModule {
                       ...(media ? { media: (payload) => media.run(payload) } : {}),
                       ...(videos ? { videos: (payload) => videos.run(payload) } : {}),
                       ...(tutes ? { tutes: (payload) => tutes.run(payload) } : {}),
+                      ...(live ? { live: (payload) => live.run(payload) } : {}),
                     },
                     { autoRun: true },
                   ),
@@ -71,6 +74,7 @@ export class JobsModule {
                   { token: MediaJobRunner, optional: true },
                   { token: VideoJobRunner, optional: true },
                   { token: TuteJobRunner, optional: true },
+                  { token: LiveJobRunner, optional: true },
                 ],
               }
             : { provide: JOB_PRODUCER, useClass: UnavailableJobProducer },

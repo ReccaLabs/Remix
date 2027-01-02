@@ -36,6 +36,7 @@ describe('worker: imports processor (STU-04)', () => {
       expect(registry.queues().sort()).toEqual([
         'fees',
         'imports',
+        'live',
         'media',
         'receipts',
         'sms',

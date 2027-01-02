@@ -105,10 +105,18 @@ export class SessionsService {
           .select()
           .from(classSessions)
           .where(
-            and(eq(classSessions.classId, klass.id), sql`${classSessions.startsAt} = ${startsAt}`),
+            and(
+              eq(classSessions.classId, klass.id),
+              // A moved class still owns its first slot: opening it finds the class, not a new one.
+              sql`(${classSessions.startsAt} = ${startsAt} or ${classSessions.movedFrom} = ${startsAt})`,
+            ),
           )
-          // A live session comes before cancelled ones of the same time.
-          .orderBy(sql`${classSessions.status} = 'cancelled'`, desc(classSessions.id))
+          // A live session comes before cancelled ones, and this time before one moved away from it.
+          .orderBy(
+            sql`${classSessions.status} = 'cancelled'`,
+            sql`${classSessions.startsAt} <> ${startsAt}`,
+            desc(classSessions.id),
+          )
           .limit(1);
         return row;
       };

@@ -106,6 +106,11 @@ export interface World {
   usageDailyId: string;
   lessonId: string;
   classSessionId: string;
+  seriesId: string;
+  liveSessionId: string;
+  liveRegistrantId: string;
+  /** A live class nobody is registered for: the `fresh` registrant goes here. */
+  spareLiveSessionId: string;
   /** A session nobody is on yet: the `fresh` attendance row goes here. */
   spareClassSessionId: string;
   attendanceId: string;
@@ -382,6 +387,27 @@ const freshClassSession = (w: World): Row => ({
   duration_minutes: 120,
   place: 'hall',
 });
+const freshSeries = (w: World): Row => ({
+  tenant_id: w.tenantId,
+  class_id: w.classId,
+  weekday: 6,
+  start_time: '08:00',
+  duration_minutes: 120,
+  starts_on: '2026-10-17',
+  created_by: w.staffUserId,
+});
+// The spare session has no live class yet.
+const freshLiveSession = (w: World): Row => ({
+  tenant_id: w.tenantId,
+  session_id: w.spareClassSessionId,
+  created_by: w.staffUserId,
+});
+const freshLiveRegistrant = (w: World): Row => ({
+  tenant_id: w.tenantId,
+  live_session_id: w.spareLiveSessionId,
+  student_id: w.studentUserId,
+  state: 'removed',
+});
 const freshZoomConnection = (w: World): Row => ({
   tenant_id: w.tenantId,
   zoom_user_id: `zoom-${w.tag}`,
@@ -417,6 +443,36 @@ export const TABLES = {
     fresh: freshClassSession,
     // `register_closed_by` is not insertable by the app: attendance.test.ts covers it.
     crossTenantRefs: { class: (a, b) => ({ ...freshClassSession(a), class_id: b.classId }) },
+  },
+  session_series: {
+    access: 'projection',
+    tenantColumn: 'tenant_id',
+    key: (w) => ({ id: w.seriesId }),
+    fresh: freshSeries,
+    crossTenantRefs: {
+      class: (a, b) => ({ ...freshSeries(a), class_id: b.classId }),
+      createdBy: (a, b) => ({ ...freshSeries(a), created_by: b.staffUserId }),
+    },
+  },
+  live_sessions: {
+    access: 'projection',
+    tenantColumn: 'tenant_id',
+    key: (w) => ({ id: w.liveSessionId }),
+    fresh: freshLiveSession,
+    crossTenantRefs: {
+      session: (a, b) => ({ ...freshLiveSession(a), session_id: b.spareClassSessionId }),
+      createdBy: (a, b) => ({ ...freshLiveSession(a), created_by: b.staffUserId }),
+    },
+  },
+  live_registrants: {
+    access: 'projection',
+    tenantColumn: 'tenant_id',
+    key: (w) => ({ id: w.liveRegistrantId }),
+    fresh: freshLiveRegistrant,
+    crossTenantRefs: {
+      liveSession: (a, b) => ({ ...freshLiveRegistrant(a), live_session_id: b.spareLiveSessionId }),
+      student: (a, b) => ({ ...freshLiveRegistrant(a), student_id: b.studentUserId }),
+    },
   },
   attendance: {
     access: 'projection',
@@ -1476,7 +1532,7 @@ export async function createWorld(owner: Db, label: string, includeLedger = true
     const sessions = await tx
       .insert(schema.classSessions)
       .values(
-        ['2026-10-03T02:30:00Z', '2026-10-10T02:30:00Z'].map((at) => ({
+        ['2026-10-03T02:30:00Z', '2026-10-10T02:30:00Z', '2026-10-24T02:30:00Z'].map((at) => ({
           tenantId,
           classId: klass.id,
           startsAt: new Date(at),
@@ -1485,8 +1541,48 @@ export async function createWorld(owner: Db, label: string, includeLedger = true
         })),
       )
       .returning({ id: schema.classSessions.id });
-    const [classSession, spareClassSession] = sessions;
-    if (!classSession || !spareClassSession) throw new Error('class session insert failed');
+    const [classSession, spareClassSession, liveClassSession] = sessions;
+    if (!classSession || !spareClassSession || !liveClassSession)
+      throw new Error('class session insert failed');
+    const series = one(
+      await tx
+        .insert(schema.sessionSeries)
+        .values({
+          tenantId,
+          classId: klass.id,
+          weekday: 6,
+          startTime: '08:00',
+          durationMinutes: 120,
+          startsOn: '2026-10-03',
+          createdBy: staff.id,
+        })
+        .returning({ id: schema.sessionSeries.id }),
+      'series',
+    );
+    const liveRows = await tx
+      .insert(schema.liveSessions)
+      .values(
+        [classSession.id, liveClassSession.id].map((sessionId) => ({
+          tenantId,
+          sessionId,
+          createdBy: staff.id,
+        })),
+      )
+      .returning({ id: schema.liveSessions.id });
+    const [liveSession, spareLiveSession] = liveRows;
+    if (!liveSession || !spareLiveSession) throw new Error('live session insert failed');
+    const registrant = one(
+      await tx
+        .insert(schema.liveRegistrants)
+        .values({
+          tenantId,
+          liveSessionId: liveSession.id,
+          studentId: student.id,
+          state: 'removed',
+        })
+        .returning({ id: schema.liveRegistrants.id }),
+      'registrant',
+    );
     const mark = one(
       await tx
         .insert(schema.attendance)
@@ -1541,6 +1637,10 @@ export async function createWorld(owner: Db, label: string, includeLedger = true
       zoomStateId: zoomState.id,
       classSessionId: classSession.id,
       spareClassSessionId: spareClassSession.id,
+      seriesId: series.id,
+      liveSessionId: liveSession.id,
+      spareLiveSessionId: spareLiveSession.id,
+      liveRegistrantId: registrant.id,
       attendanceId: mark.id,
       attendanceSettingsId: attendanceSettings.id,
       lessonProgressId: progress.id,

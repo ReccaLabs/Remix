@@ -43,14 +43,10 @@ describe('class_sessions', () => {
     );
   });
 
-  it('lets the app change nothing but the finished register', async () => {
-    for (const set of [
-      sql`starts_at = starts_at`,
-      sql`class_id = class_id`,
-      sql`duration_minutes = 60`,
-      sql`place = 'online'`,
-      sql`status = 'cancelled'`,
-    ])
+  // The register (5-A); time, length, status and repeat of a session (5-C, 0038). Never its class
+  // or where it is held.
+  it('lets the app change neither the class nor the place of a session', async () => {
+    for (const set of [sql`class_id = class_id`, sql`place = 'online'`])
       await expectPgError(
         asApp(sql`update class_sessions set ${set} where id = ${a.classSessionId}::uuid`),
         '42501',

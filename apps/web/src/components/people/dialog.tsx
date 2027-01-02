@@ -24,7 +24,8 @@ export function Dialog({
   onClose: () => void;
   /** While a request runs, Escape and the backdrop do not close the dialog. */
   busy?: boolean;
-  variant?: 'modal' | 'drawer';
+  /** `sheet`: a modal that sits at the bottom of a phone screen. */
+  variant?: 'modal' | 'drawer' | 'sheet';
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -64,19 +65,20 @@ export function Dialog({
         if (e.target === e.currentTarget) close();
       }}
       className={cn(
-        'bg-surface text-ink rounded-card shadow-float m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg overflow-y-auto border-0 p-0',
+        'm-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-card border-0 bg-surface p-0 text-ink shadow-float',
         'backdrop:bg-scrim',
         variant === 'drawer' && 'mr-0 ml-auto h-dvh max-h-dvh w-full max-w-xl rounded-none',
+        variant === 'sheet' && 'max-md:mb-0 max-md:w-full max-md:max-w-none max-md:rounded-b-none',
       )}
     >
       {open ? (
         <div className="flex flex-col gap-5 p-6">
           <div className="flex flex-col gap-1.5">
-            <h2 id={`${id}-title`} className="m-0 text-lg font-semibold leading-6">
+            <h2 id={`${id}-title`} className="m-0 text-lg leading-6 font-semibold">
               {title}
             </h2>
             {description ? (
-              <p id={`${id}-description`} className="text-muted m-0 text-pretty text-sm">
+              <p id={`${id}-description`} className="m-0 text-sm text-pretty text-muted">
                 {description}
               </p>
             ) : null}

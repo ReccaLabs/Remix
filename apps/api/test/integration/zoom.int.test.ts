@@ -90,7 +90,9 @@ describe('Zoom connection LIV-01/09 SET-04, real Postgres RLS', () => {
   const stored = (tn: TenantFixture = tenant) =>
     withTenant(db, tn.id, async (tx) => {
       const connections = await tx.execute<Record<string, string | null>>(
-        sql`select id, status, zoom_user_id, account_id, email, capacity from zoom_connections order by id`,
+        // `zoom_connections` is not forced: the owner role sees every institute's rows.
+        sql`select id, status, zoom_user_id, account_id, email, capacity from zoom_connections
+          where tenant_id = ${tn.id} order by id`,
       );
       const secret = await tx.execute<{ secret_ciphertext: Buffer | null; config: object }>(
         sql`select secret_ciphertext, config from tenant_integrations where kind = 'zoom'`,
@@ -436,7 +438,8 @@ describe('Zoom connection LIV-01/09 SET-04, real Postgres RLS', () => {
       const added: unknown[] = [];
       const jobs: JobProducer = {
         add: (queue, payload) => {
-          added.push([queue, payload]);
+          // The database is shared: other test files connect institutes of their own.
+          if ([tenant.id, other.id].includes(payload.tenantId)) added.push([queue, payload]);
           return Promise.resolve({ jobId: 'j' });
         },
         hasJob: () => Promise.resolve(false),

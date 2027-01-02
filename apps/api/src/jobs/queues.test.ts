@@ -86,8 +86,14 @@ describe('queue definitions', () => {
     expect(id(usage)).toBe(id({ ...usage }));
     // A failed job stays in the queue for days; the next night must not collide with it.
     expect(id(usage)).not.toBe(id({ ...usage, run: '2026-10-16' }));
-    expect(id({ kind: 'usage_tick', tenantId: system })).not.toBe(id({ kind: 'sweep_tick', tenantId: system }));
-    for (const bad of [{ ...usage, tenantId: TENANT }, { ...usage, day: 'yesterday' }, { kind: 'usage_tick', tenantId: TENANT }])
+    expect(id({ kind: 'usage_tick', tenantId: system })).not.toBe(
+      id({ kind: 'sweep_tick', tenantId: system }),
+    );
+    for (const bad of [
+      { ...usage, tenantId: TENANT },
+      { ...usage, day: 'yesterday' },
+      { kind: 'usage_tick', tenantId: TENANT },
+    ])
       expect(() => prepareJob('videos', bad)).toThrow();
   });
 
@@ -109,5 +115,30 @@ describe('queue definitions', () => {
   it('keeps sms text out of Valkey as soon as the job completes', () => {
     expect(JOBS.sms.removeOnComplete).toBe(true);
     expect(JOBS.sms.removeOnFail.age).toBeLessThanOrEqual(3600);
+  });
+});
+
+describe('live class jobs (ADR 0011 §6)', () => {
+  const tenantId = '0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b';
+  const id = '0199a1b2-c3d4-7e5f-8a9b-1c1d2e3f4a5b';
+  const payload = { kind: 'student', tenantId, studentId: id, liveSessionId: id, ref: '7' };
+
+  it('keys a job by what it does, and drops only a true repeat', () => {
+    const first = prepareJob('live', payload).jobId;
+    expect(prepareJob('live', payload).jobId).toBe(first);
+    expect(prepareJob('live', { ...payload, ref: '8' }).jobId).not.toBe(first);
+    expect(first).not.toContain(':');
+  });
+
+  it('carries ids only: no link, name or token', () => {
+    for (const extra of [{ joinUrl: 'https://zoom.us/w/1' }, { name: 'Nimali' }])
+      expect(() => prepareJob('live', { ...payload, ...extra })).toThrow();
+    expect(() =>
+      prepareJob('live', {
+        kind: 'sweep',
+        tenantId: '00000000-0000-0000-0000-000000000000',
+        slot: '2026-10-15T04:30',
+      }),
+    ).toThrow();
   });
 });

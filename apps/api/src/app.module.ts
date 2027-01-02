@@ -40,6 +40,7 @@ import { SlipsModule } from './modules/slips/slips.module';
 import { StorageModule } from './integrations/storage/storage.module';
 import { VideoModule } from './integrations/video/video.module';
 import { MeetingModule } from './integrations/meeting/meeting.module';
+import { LiveModule } from './modules/live/live.module';
 import { ZoomModule } from './modules/zoom/zoom.module';
 import { DbTenantResolver } from './modules/tenancy/db-tenant-resolver';
 import { TenancyModule } from './modules/tenancy/tenancy.module';
@@ -145,6 +146,7 @@ export class AppModule {
               LessonsModule,
               AttendanceModule,
               ZoomModule,
+              LiveModule,
             ]
           : []),
       ],

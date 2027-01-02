@@ -1,11 +1,10 @@
 import { sql } from 'drizzle-orm';
-import { check, customType, jsonb, pgEnum, pgTable, text, unique } from 'drizzle-orm/pg-core';
+import { check, jsonb, pgEnum, pgTable, text, unique } from 'drizzle-orm/pg-core';
 import type { PayhereSettings } from '@remix/types/api';
-import { id, instant, tenantId } from './columns';
+import { bytea, id, instant, tenantId } from './columns';
 import { tenants } from './tenants';
 
 export const integrationKind = pgEnum('integration_kind', ['payhere', 'sms', 'zoom']);
-const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => 'bytea' });
 export type PayhereConfig = Pick<PayhereSettings, 'merchantId' | 'mode' | 'enabled' | 'lastTest'>;
 
 /** Secret ciphertext includes the 16-byte GCM tag; never put credentials in config. */

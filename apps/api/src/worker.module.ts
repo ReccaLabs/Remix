@@ -19,6 +19,7 @@ import { ReceiptsWorkerModule } from './modules/fees/receipts-worker.module';
 import { MediaWorkerModule } from './modules/slips/media-worker.module';
 import { LessonsWorkerModule } from './modules/lessons/lessons-worker.module';
 import { SmsWorkerModule } from './modules/sms/sms.module';
+import { LiveWorkerModule } from './modules/live/live-worker.module';
 import { ZoomWorkerModule } from './modules/zoom/zoom-worker.module';
 
 /**
@@ -67,6 +68,7 @@ export class WorkerModule {
               MediaWorkerModule.forRoot(options.config),
               LessonsWorkerModule.forRoot(options.config),
               ZoomWorkerModule.forRoot(options.config),
+              LiveWorkerModule.forRoot(options.config),
               SmsWorkerModule.forRoot(),
             ]
           : []),

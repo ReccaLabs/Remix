@@ -20,6 +20,7 @@ import { ImportRunner } from '../../../src/modules/imports/import-runner';
 import { ReceiptJobRunner } from '../../../src/modules/fees/receipt-jobs';
 import { TuteJobRunner } from '../../../src/modules/lessons/tute-jobs';
 import { VideoJobRunner } from '../../../src/modules/lessons/video-jobs';
+import { LiveJobRunner } from '../../../src/modules/live/live-jobs';
 import { MediaJobRunner } from '../../../src/modules/slips/media-jobs';
 import { TENANT_CACHE } from '../../../src/modules/tenancy/db-tenant-resolver';
 import type { InMemoryTenantCache } from '../../../src/modules/tenancy/tenant-cache';
@@ -99,6 +100,7 @@ export async function createDbTestApp(env: Record<string, string> = {}): Promise
   processors.media = (payload) => app.get(MediaJobRunner).run(payload, jobs);
   processors.videos = (payload) => app.get(VideoJobRunner).run(payload, jobs);
   processors.tutes = (payload) => app.get(TuteJobRunner).run(payload, jobs);
+  processors.live = (payload) => app.get(LiveJobRunner).run(payload, jobs);
   processors.imports = async (payload, ctx) => {
     await importRunner.run(payload, ctx);
   };

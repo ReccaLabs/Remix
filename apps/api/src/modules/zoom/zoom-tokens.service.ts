@@ -34,7 +34,7 @@ export type ZoomConnectionRow = typeof zoomConnections.$inferSelect;
 type SecretRow = typeof tenantIntegrations.$inferSelect;
 
 export type ZoomAccess =
-  | { kind: 'ok'; accessToken: string }
+  | { kind: 'ok'; accessToken: string; connectionId: string }
   /** No connection. */
   | { kind: 'none' }
   /** Zoom no longer accepts the tokens: only the owner can fix it. */
@@ -157,7 +157,7 @@ export class ZoomTokenService {
         options.refreshedBefore !== undefined &&
         connection.tokensRefreshedAt < options.refreshedBefore;
       if (tokens && !old && tokens.expiresAt.getTime() - now.getTime() > EXPIRY_MARGIN_MS)
-        return { kind: 'ok', accessToken: tokens.accessToken };
+        return { kind: 'ok', accessToken: tokens.accessToken, connectionId: connection.id };
 
       let next: MeetingTokens | null = null;
       if (tokens) {
@@ -189,7 +189,7 @@ export class ZoomTokenService {
         .update(zoomConnections)
         .set({ tokensRefreshedAt: now })
         .where(eq(zoomConnections.id, connection.id));
-      return { kind: 'ok', accessToken: next.accessToken };
+      return { kind: 'ok', accessToken: next.accessToken, connectionId: connection.id };
     });
   }
 }

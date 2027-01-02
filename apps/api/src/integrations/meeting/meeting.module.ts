@@ -41,8 +41,8 @@ export class UnconfiguredMeetingProvider implements MeetingAuthProvider, Meeting
 }
 
 /**
- * Zoom whenever it is configured; otherwise the mock outside production. Until track 5-C writes the
- * meeting calls, only OAuth and webhooks exist for the real app.
+ * Zoom whenever it is configured; otherwise the mock outside production. The real app's meeting
+ * calls are `ZoomMeetings`, bound beside the token service (`modules/zoom/meeting-calls.ts`).
  */
 export function meetingBinding(
   config: AppConfig,

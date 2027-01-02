@@ -4,7 +4,7 @@ import { z } from 'zod';
  * Queue names, a closed list (ADR 0012). One queue per kind of work so a slow import cannot
  * starve SMS. Add `invoices` / `reminders` here when those phases land.
  */
-export const QUEUES = ['sms', 'imports', 'fees', 'receipts', 'media', 'videos', 'tutes', 'zoom'] as const;
+export const QUEUES = ['sms', 'imports', 'fees', 'receipts', 'media', 'videos', 'tutes', 'zoom', 'live'] as const;
 export type QueueName = (typeof QUEUES)[number];
 
 /** Valkey key prefix of every BullMQ key; keeps jobs apart from limiter/cache keys. */
@@ -171,6 +171,51 @@ export function zoomBusinessKey(p: z.output<typeof zoomPayload>): string {
   return 'zoom:refresh_tick';
 }
 
+/**
+ * ADR 0011 §6 live classes: make Zoom match the database. `sweep` runs every ten minutes for the
+ * coming day, `daily` also fills in weekly repeats, the others follow one change. Ids only: never a
+ * link, a token or a name.
+ */
+const liveSystem = z.literal(FEES_SYSTEM_TENANT);
+/** Keeps a later job from being dropped as a repeat of a finished one. */
+const liveRef = idPart;
+export const livePayload = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('sweep_tick'), tenantId: liveSystem }),
+  z.strictObject({ kind: z.literal('daily_tick'), tenantId: liveSystem }),
+  z.strictObject({ kind: z.literal('sweep'), tenantId: lessonTenant, slot: sweepSlot }),
+  z.strictObject({ kind: z.literal('daily'), tenantId: lessonTenant, ref: liveRef }),
+  z.strictObject({
+    kind: z.literal('session'),
+    tenantId: lessonTenant,
+    liveSessionId: z.uuid(),
+    ref: liveRef,
+  }),
+  z.strictObject({ kind: z.literal('payment'), tenantId: lessonTenant, paymentId: z.uuid() }),
+  z.strictObject({
+    kind: z.literal('student'),
+    tenantId: lessonTenant,
+    studentId: z.uuid(),
+    liveSessionId: z.uuid(),
+    ref: liveRef,
+  }),
+]);
+export function liveBusinessKey(p: z.output<typeof livePayload>): string {
+  switch (p.kind) {
+    case 'sweep':
+      return `live:sweep:${p.tenantId}:${p.slot}`;
+    case 'daily':
+      return `live:daily:${p.tenantId}:${p.ref}`;
+    case 'session':
+      return `live:session:${p.tenantId}:${p.liveSessionId}:${p.ref}`;
+    case 'payment':
+      return `live:payment:${p.tenantId}:${p.paymentId}`;
+    case 'student':
+      return `live:student:${p.tenantId}:${p.studentId}:${p.liveSessionId}:${p.ref}`;
+    default:
+      return `live:${p.kind}`;
+  }
+}
+
 export interface JobDefinition<S extends z.ZodType> {
   schema: S;
   /** The business key: adding the same key twice is a no-op while the job exists. */
@@ -191,6 +236,14 @@ const DAY = 24 * HOUR;
 
 /** Every queue's contract. Keys must match {@link QUEUES} (checked by the type). */
 export const JOBS = {
+  live: defineJob({
+    schema: livePayload,
+    jobId: (p) => encodeURIComponent(liveBusinessKey(p)),
+    // Zoom calls of one institute run one after another anyway (the sync lock).
+    concurrency: 2,
+    removeOnComplete: { age: DAY, count: 10000 },
+    removeOnFail: { age: 14 * DAY },
+  }),
   zoom: defineJob({
     schema: zoomPayload,
     jobId: (p) => encodeURIComponent(zoomBusinessKey(p)),

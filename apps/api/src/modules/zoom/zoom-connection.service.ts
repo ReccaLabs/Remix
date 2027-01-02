@@ -12,6 +12,7 @@ import type { z } from 'zod';
 import type { AuthSession } from '../../common/auth/session-authenticator';
 import { AppException } from '../../common/errors/app-exception';
 import { CLOCK, type Clock } from '../../common/time/clock';
+import { MEETING_CALLS, type MeetingCalls } from '../../integrations/meeting/zoom-meetings';
 import { APP_CONFIG, type AppConfig } from '../../config/config';
 import { zoomAvailable } from '../../integrations/meeting/meeting.module';
 import {
@@ -25,6 +26,8 @@ import {
 import { AuditService } from '../audit/audit.service';
 import { actor, validation } from '../classes/class-support';
 import { DB } from '../db/db.module';
+import { eraseZoomData, lockLive, upcomingMeetings, upcomingZoomClasses } from '../live/live-data';
+import { LiveQueue } from '../live/live-queue';
 import { activeConnection, ZoomTokenService } from './zoom-tokens.service';
 
 const { zoomConnections, zoomOauthStates } = schema;
@@ -40,15 +43,6 @@ const connectedElsewhere = () =>
 const alreadyConnected = () =>
   new AppException('CONFLICT', 409, 'Disconnect the current Zoom account first');
 
-/**
- * Classes that lose their Zoom meeting on disconnect. No class has one until 5-C adds
- * `live_sessions`, which this must then count.
- */
-// eslint-disable-next-line @typescript-eslint/no-unused-vars -- 5-C counts with this transaction
-export function upcomingZoomClasses(_tx: Tx): Promise<number> {
-  return Promise.resolve(0);
-}
-
 /** LIV-01/09, SET-04 — the institute's Zoom connection (ADR 0011 §1–2). */
 @Injectable()
 export class ZoomConnectionService {
@@ -61,6 +55,8 @@ export class ZoomConnectionService {
     @Inject(MEETING_AUTH_PROVIDER) private readonly auth: MeetingAuthProvider,
     private readonly tokens: ZoomTokenService,
     private readonly audit: AuditService,
+    @Inject(MEETING_CALLS) private readonly meetings: MeetingCalls,
+    private readonly live: LiveQueue,
   ) {}
 
   get(tenantId: string): Promise<ZoomConnection> {
@@ -115,9 +111,12 @@ export class ZoomConnectionService {
     }
 
     try {
-      return await withTenant(this.db, tenantId, (tx) =>
+      const connection = await withTenant(this.db, tenantId, (tx) =>
         this.store(tx, tenantId, session, tokens, account),
       );
+      // Meetings and registrations of classes that were scheduled before.
+      await this.live.connected(tenantId);
+      return connection;
     } catch (error) {
       // Another institute connected the same Zoom user a moment ago.
       if (postgresCode(error) === '23505') throw connectedElsewhere();
@@ -133,10 +132,13 @@ export class ZoomConnectionService {
   ): Promise<ZoomConnection> {
     this.assertOwnSession(session);
     return withTenant(this.db, tenantId, async (tx) => {
+      await lockLive(tx, tenantId);
+      if (upcomingClasses !== (await upcomingZoomClasses(tx, this.clock.now())))
+        throw new AppException('CONFLICT', 409, 'The number of upcoming classes has changed');
+      // Before the token lock is taken: each call reads the token under that lock itself.
+      await this.deleteMeetings(tx, tenantId);
       const secret = await this.tokens.lock(tx, tenantId);
       const connection = await activeConnection(tx);
-      if (upcomingClasses !== (await upcomingZoomClasses(tx)))
-        throw new AppException('CONFLICT', 409, 'The number of upcoming classes has changed');
       await tx.delete(zoomOauthStates);
       if (!connection) return this.read(tx);
 
@@ -150,6 +152,7 @@ export class ZoomConnectionService {
         this.logger.warn({ tenantId }, 'Zoom did not confirm the revoke; erasing anyway');
       }
       await this.tokens.erase(tx, secret, connection.id);
+      await eraseZoomData(tx);
       await this.audit.record(tx, tenantId, {
         ...actor(session, this.clock.now()),
         action: 'settings.zoom_disconnect',
@@ -168,10 +171,12 @@ export class ZoomConnectionService {
     const tenantId = await this.tenantOfUser(event.userId);
     if (!tenantId) return;
     await withTenant(this.db, tenantId, async (tx) => {
+      await lockLive(tx, tenantId);
       const secret = await this.tokens.lock(tx, tenantId);
       const connection = await activeConnection(tx);
       if (connection?.zoomUserId !== event.userId || event.at < connection.connectedAt) return;
       await this.tokens.erase(tx, secret, connection.id);
+      await eraseZoomData(tx);
       await tx.delete(zoomOauthStates);
       await this.audit.record(tx, tenantId, {
         action: 'settings.zoom_deauthorized',
@@ -247,12 +252,14 @@ export class ZoomConnectionService {
     tokens: MeetingTokens,
     account: MeetingAccount,
   ): Promise<ZoomConnection> {
+    await lockLive(tx, tenantId);
     const secret = await this.tokens.lock(tx, tenantId);
     let existing = await activeConnection(tx);
     if (existing && existing.zoomUserId !== account.userId) {
       if (existing.status === 'connected') throw alreadyConnected();
       // Reconnecting with another Zoom user: the old one's data goes.
       await this.tokens.erase(tx, secret, existing.id);
+      await eraseZoomData(tx);
       existing = undefined;
     }
     const now = this.clock.now();
@@ -300,8 +307,29 @@ export class ZoomConnectionService {
       email: row.email,
       capacity: row.capacity,
       connectedAt: row.connectedAt.toISOString(),
-      upcomingClasses: await upcomingZoomClasses(tx),
+      upcomingClasses: await upcomingZoomClasses(tx, this.clock.now()),
     };
+  }
+
+  /**
+   * LIV-09 — our meetings are removed from the teacher's Zoom list. Best effort: when Zoom does
+   * not answer, ReMix still forgets them.
+   */
+  private async deleteMeetings(tx: Tx, tenantId: string): Promise<void> {
+    for (const { meetingId, connectionId } of await upcomingMeetings(tx, this.clock.now())) {
+      if (!meetingId || !connectionId) continue;
+      try {
+        await this.meetings.deleteMeeting({
+          tenantId,
+          connection: { provider: 'zoom', connectionId },
+          meetingId,
+        });
+      } catch (error) {
+        this.logger.warn({ tenantId }, 'Zoom did not delete a meeting');
+        // Refused is about this meeting only; anything else will fail for the next one too.
+        if (!(error instanceof MeetingProviderError) || error.reason !== 'refused') return;
+      }
+    }
   }
 
   private async tenantOfUser(zoomUserId: string): Promise<string | null> {

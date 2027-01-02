@@ -36,6 +36,7 @@ export {
   tuteFailure,
 } from './lessons';
 export {
+  sessionSeries,
   classSessions,
   attendance,
   attendanceSettings,
@@ -44,3 +45,4 @@ export {
   attendanceSource,
 } from './attendance';
 export { zoomConnections, zoomOauthStates, zoomConnectionStatus } from './zoom';
+export { liveSessions, liveRegistrants, liveMeetingState, liveRegistrantState } from './live';

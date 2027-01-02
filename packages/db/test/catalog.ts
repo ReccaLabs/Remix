@@ -44,6 +44,8 @@ export const ALLOW = {
       'ADR 0011 §8 webhook: tenant UUID of the institute one Zoom user is connected to, nothing else.',
     zoom_refresh_tenants:
       'ADR 0011 §2 daily fan-out: tenant UUIDs whose tokens are old; the jobs use withTenant.',
+    zoom_live_tenants:
+      'ADR 0011 §6 sweep fan-out: tenant UUIDs with a Zoom connection, nothing else.',
     resolve_tenant_by_slug: 'TEN-01 host → tenant before a tenant context exists.',
     resolve_tenant_by_domain: 'TEN-01 verified custom domain → tenant.',
   },
@@ -145,7 +147,25 @@ export const LEDGER_UPDATE_COLUMNS: Readonly<Record<string, readonly string[]>> 
   tute_copies: ['requested_at', 'ready_at'],
   lesson_progress: ['position_sec', 'furthest_sec', 'completed_at'],
   usage_daily: ['video_delivered_bytes', 'video_stored_bytes'],
-  class_sessions: ['register_closed_at', 'register_closed_by'],
+  class_sessions: [
+    'duration_minutes',
+    'moved_from',
+    'register_closed_at',
+    'register_closed_by',
+    'series_id',
+    'starts_at',
+    'status',
+  ],
+  session_series: ['until'],
+  live_sessions: [
+    'cancel_reason',
+    'connection_id',
+    'meeting_duration',
+    'meeting_id',
+    'meeting_starts_at',
+    'meeting_state',
+  ],
+  live_registrants: ['alias', 'key_id', 'link_ciphertext', 'link_nonce', 'registrant_id', 'state'],
   attendance: ['manual_status', 'manual_by', 'manual_at'],
   attendance_settings: ['late_after_minutes', 'min_present_percent', 'absent_sms'],
   zoom_connections: [

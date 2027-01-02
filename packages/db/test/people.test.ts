@@ -68,6 +68,9 @@ describe('PAR-01 guardians', () => {
       tx.execute(sql`delete from lesson_progress`),
     );
     await withTenant(db.owner, other.tenantId, (tx) => tx.execute(sql`delete from attendance`));
+    await withTenant(db.owner, other.tenantId, (tx) =>
+      tx.execute(sql`delete from live_registrants`),
+    );
     await db.owner.execute(sql`delete from students where user_id = ${other.studentUserId}`);
     const left = await withTenant(db.app, other.tenantId, (tx) =>
       rows(tx, sql`select 1 from guardians`),

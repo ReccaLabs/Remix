@@ -5,6 +5,11 @@ import { currentContext } from '../../common/context/request-context';
 
 /** Audited auth/session events (dotted verbs, `audit_logs.action`). */
 export type AuditAction =
+  // LIV-03 live classes. Never a join or host link in an entry.
+  | 'live.schedule'
+  | 'live.update'
+  | 'live.cancel'
+  | 'live.host_link'
   | 'card.issue'
   | 'card.activate'
   | 'card.revoke'

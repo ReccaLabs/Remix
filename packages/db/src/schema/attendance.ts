@@ -2,12 +2,14 @@ import { sql } from 'drizzle-orm';
 import {
   boolean,
   check,
+  date,
   foreignKey,
   index,
   integer,
   pgEnum,
   pgTable,
   smallint,
+  time,
   unique,
   uniqueIndex,
   uuid,
@@ -23,6 +25,45 @@ import { id, instant, tenantId, timestamps } from './columns';
 import { classPlace } from './enums';
 import { tenants } from './tenants';
 import { students, tenantUsers } from './users';
+
+/**
+ * LIV-03 — "every Saturday": a repeat in ReMix, not at Zoom (ADR 0011 §5). Each date becomes its own
+ * `class_sessions` row, up to eight weeks ahead. `until` ends it.
+ */
+export const sessionSeries = pgTable(
+  'session_series',
+  {
+    id: id(),
+    tenantId: tenantId().references(() => tenants.id, { onDelete: 'cascade' }),
+    classId: uuid('class_id').notNull(),
+    /** ISO weekday, 1 = Monday. */
+    weekday: smallint('weekday').notNull(),
+    /** Asia/Colombo wall clock. */
+    startTime: time('start_time').notNull(),
+    durationMinutes: smallint('duration_minutes').notNull(),
+    startsOn: date('starts_on').notNull(),
+    /** Last date that may get a session; null = until cancelled. Before `starts_on` = none. */
+    until: date('until'),
+    createdBy: uuid('created_by').notNull(),
+    ...timestamps(),
+  },
+  (t) => [
+    unique('session_series_tenant_id_id_key').on(t.tenantId, t.id),
+    index('session_series_tenant_class_idx').on(t.tenantId, t.classId),
+    foreignKey({
+      name: 'session_series_class_fk',
+      columns: [t.tenantId, t.classId],
+      foreignColumns: [classes.tenantId, classes.id],
+    }),
+    foreignKey({
+      name: 'session_series_created_by_fk',
+      columns: [t.tenantId, t.createdBy],
+      foreignColumns: [tenantUsers.tenantId, tenantUsers.id],
+    }),
+    check('session_series_weekday_range', sql`${t.weekday} between 1 and 7`),
+    check('session_series_duration_range', sql`${t.durationMinutes} between 15 and 600`),
+  ],
+);
 
 export const sessionStatus = pgEnum('session_status', SESSION_STATUSES);
 export const attendanceStatus = pgEnum('attendance_status', ATTENDANCE_STATUSES);
@@ -45,6 +86,13 @@ export const classSessions = pgTable(
     status: sessionStatus('status').notNull().default('scheduled'),
     registerClosedAt: instant('register_closed_at'),
     registerClosedBy: uuid('register_closed_by'),
+    /** The weekly repeat that made this date, if one did (LIV-03). */
+    seriesId: uuid('series_id'),
+    /**
+     * The time this date was first planned for, once it was moved. That slot stays taken: neither
+     * the timetable nor the repeat makes a second session for it.
+     */
+    movedFrom: instant('moved_from'),
     ...timestamps(),
   },
   (t) => [
@@ -54,6 +102,18 @@ export const classSessions = pgTable(
       .on(t.tenantId, t.classId, t.startsAt)
       .where(sql`${t.status} <> 'cancelled'`),
     index('class_sessions_tenant_class_start_idx').on(t.tenantId, t.classId, t.startsAt),
+    index('class_sessions_tenant_class_moved_idx')
+      .on(t.tenantId, t.classId, t.movedFrom)
+      .where(sql`${t.movedFrom} is not null`),
+    // One session per date of a repeat, moved and cancelled ones included.
+    uniqueIndex('class_sessions_tenant_series_slot_key')
+      .on(t.tenantId, t.seriesId, sql`coalesce(moved_from, starts_at)`)
+      .where(sql`${t.seriesId} is not null`),
+    foreignKey({
+      name: 'class_sessions_series_fk',
+      columns: [t.tenantId, t.seriesId],
+      foreignColumns: [sessionSeries.tenantId, sessionSeries.id],
+    }),
     foreignKey({
       name: 'class_sessions_class_fk',
       columns: [t.tenantId, t.classId],
