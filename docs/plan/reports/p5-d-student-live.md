@@ -1,6 +1,6 @@
 # Track 5-D: the student Live tab
 
-- **Status:** built on the mock, waiting for review. Not approved. Never run against Zoom.
+- **Status:** built on the mock, waiting for review. Not approved. Never run against Zoom. **Not yet tested on a phone or by the owner.**
 - **Branch:** `feat/p5-d-student-live`, cut from `origin/feat/p5-c-schedule` at `23feb69` (`origin/main` did not have migrations 0037 and 0038). No PR.
 - **Features:** LIV-04, LIV-05 (screens 5a–5c and the confirm sheet). No attendance events, no admin changes.
 - **Migrations:** none. **Contract changes:** none. **New dependencies:** none.
@@ -55,6 +55,8 @@ Not run: Playwright (`pnpm e2e`), CI (no PR), Lighthouse and the bundle-size che
 A second session checked the branch later that day: code read again, one access test added (two students of a class get different links), one unused message removed, then `pnpm turbo run lint typecheck test build --force` passed (api tests that need a separate Valkey or S3 were skipped). The browser check was not repeated.
 
 ## Unproven and known gaps
+
+- **Manual testing is still to do.** On 2 January 2027 a link for a phone on the same Wi-Fi did not work for the owner (cause not looked into); testing was put off.
 
 - **Nothing has talked to Zoom.** Opening the Zoom app from a phone is untested. The link is opened after a request returns, not directly from the press, so iPhone or Android may show Zoom's web page first instead of the app. Check on real phones.
 - "Live now" goes by the clock. The page does not know whether the teacher has started the meeting, and `inside` is null until 5-E, so no "186 joined".
