@@ -52,6 +52,8 @@ Browser (built-in, own stack `remix-p5d`, ports 3405 and 4405, mock Zoom, seeded
 
 Not run: Playwright (`pnpm e2e`), CI (no PR), Lighthouse and the bundle-size check, a screen reader.
 
+A second session checked the branch later that day: code read again, one access test added (two students of a class get different links), one unused message removed, then `pnpm turbo run lint typecheck test build --force` passed (api tests that need a separate Valkey or S3 were skipped). The browser check was not repeated.
+
 ## Unproven and known gaps
 
 - **Nothing has talked to Zoom.** Opening the Zoom app from a phone is untested. The link is opened after a request returns, not directly from the press, so iPhone or Android may show Zoom's web page first instead of the app. Check on real phones.

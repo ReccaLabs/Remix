@@ -31,7 +31,6 @@
   "hero": {
     "liveNow": "{minutes, plural, =0 {Live now} other {Live now · # min in}}",
     "startsIn": "Starts in {minutes} min",
-    "teacher": "{teacher}",
     "joined": "{count} joined",
     "joinAs": "you join as {name}"
   },

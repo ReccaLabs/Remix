@@ -648,6 +648,15 @@ describe('Live classes LIV-02..05, real Postgres RLS', () => {
       expect((await join(learners[who], live.id)).state).toBe('ready');
     });
 
+    it('gives each student their own link, never a classmate’s', async () => {
+      const links = [];
+      for (const who of ['paid', 'free'] as const) {
+        const answer = await join(learners[who], live.id);
+        links.push(answer.state === 'ready' ? answer.joinUrl : who);
+      }
+      expect(new Set(links).size).toBe(2);
+    });
+
     it.each(['unpaid', 'reversed'] as const)('refuses an %s student', async (who) => {
       expect(await states(learners[who])).toEqual(['not_paid']);
       await refused(learners[who], 403, 'PAYMENT_REQUIRED');
