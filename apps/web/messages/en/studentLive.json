@@ -1,0 +1,64 @@
+{
+  "title": "Live",
+  "today": "Today",
+  "upcoming": "Upcoming",
+  "past": "Past classes",
+  "todayEmpty": "No live classes today.",
+  "upcomingEmpty": "No upcoming classes yet.",
+  "pastEmpty": "No past classes yet.",
+  "emptyTitle": "No live classes yet",
+  "emptyBody": "Your online and hall classes appear here once they are scheduled.",
+  "dayTime": "{day} · {time} · {place}",
+  "todayTime": "{time} · {place}",
+  "place": {
+    "zoom": "Zoom",
+    "hallOnly": "{hall} only",
+    "hallAndZoom": "{hall} & Zoom",
+    "hall": "Hall"
+  },
+  "status": {
+    "notPaid": "Not paid",
+    "startsIn": "Starts in {minutes} min",
+    "scheduled": "Scheduled",
+    "ended": "Ended",
+    "cancelled": "Cancelled",
+    "inHall": "In hall"
+  },
+  "joinOpens": "Join opens at {time}",
+  "payToJoin": "Pay {month} fee to join",
+  "noZoomHall": "No Zoom for this class",
+  "reason": "Reason: {reason}",
+  "hero": {
+    "liveNow": "{minutes, plural, =0 {Live now} other {Live now · # min in}}",
+    "startsIn": "Starts in {minutes} min",
+    "teacher": "{teacher}",
+    "joined": "{count} joined",
+    "joinAs": "you join as {name}"
+  },
+  "join": {
+    "button": "Join class",
+    "buttonNamed": "Join {name}",
+    "title": "Join {name}",
+    "body": "Opens in the Zoom app. You'll join as:",
+    "nameNote": "Name is set by the institute",
+    "openZoom": "Open Zoom",
+    "noApp": "No Zoom app?",
+    "browser": "Join in the browser",
+    "close": "Close",
+    "asking": "Asking for your link…",
+    "preparing": "We are getting your link ready. This takes a few seconds.",
+    "opening": "Opening Zoom… If nothing happens, press Open Zoom again.",
+    "pay": "Go to Pay"
+  },
+  "errors": {
+    "stillPreparing": "Your link is not ready yet. Wait a moment and press Open Zoom again.",
+    "notPaid": "This month is not paid, so you cannot join.",
+    "notOpen": "Joining is not open yet. It opens 10 minutes before the class.",
+    "over": "This class has ended or was cancelled.",
+    "gone": "This class is not available any more.",
+    "zoomDown": "Zoom is not available right now. Try again in a minute. If it goes on, tell your institute.",
+    "tooMany": "You have tried too many times. Wait a few minutes and try again.",
+    "network": "We couldn't reach ReMix. Check your internet connection and try again.",
+    "unexpected": "Something went wrong. Try again."
+  }
+}

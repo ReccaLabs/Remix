@@ -598,6 +598,87 @@ describe('Live classes LIV-02..05, real Postgres RLS', () => {
     });
   });
 
+  describe('what a student gets on the Live tab (LIV-04/05)', () => {
+    let i: Institute;
+    let other: Institute;
+    let classId: string;
+    let live: LiveSession;
+    let paid: UserFixture;
+    const learners = {} as Record<'paid' | 'unpaid' | 'free' | 'reversed' | 'stranger', Api>;
+
+    const states = async (who: Api) => (await mine(who)).items.map((x) => x.state);
+    const refused = async (who: Api, status: number, code: 'PAYMENT_REQUIRED' | 'NOT_FOUND') => {
+      const res = await who.post(`${MINE}/${live.id}/join`);
+      expectProblem(res, status, code);
+      expect(res.text).not.toContain('meeting.mock');
+    };
+
+    beforeAll(async () => {
+      t.clock.set(START);
+      i = await institute();
+      other = await institute();
+      classId = await klass(i);
+      paid = await student(i, classId, { name: 'Paid Student' });
+      const unpaid = await student(i, classId, { name: 'Unpaid Student' });
+      const free = await student(i, classId, { name: 'Free Card', free: true });
+      const reversed = await student(i, classId, { name: 'Reversed Payment' });
+      await feesOf(t).generateInvoices(i.tenant.id, '2026-10');
+      await pay(i, paid, classId);
+      const paymentId = await pay(i, reversed, classId);
+      live = await schedule(i.owner.api, classId);
+      const owner = await staff(i.tenant, ['owner']);
+      const res = await owner.api.post(`/api/v1/admin/payments/${paymentId}/reverse`, {
+        reason: 'Bounced',
+      });
+      expect(res.status, res.text).toBe(200);
+      await t.jobs.drain();
+      learners.paid = await signedIn(i, paid);
+      learners.unpaid = await signedIn(i, unpaid);
+      learners.free = await signedIn(i, free);
+      learners.reversed = await signedIn(i, reversed);
+      learners.stranger = await signedIn(i, await f.student(i.tenant));
+    });
+    // Joining is open: 10 minutes before 10:30.
+    beforeEach(() => {
+      t.clock.set(new Date(START.getTime() + 20 * MINUTE));
+    });
+
+    it.each(['paid', 'free'] as const)('lets a %s student join', async (who) => {
+      expect(await states(learners[who])).toEqual(['open']);
+      expect((await join(learners[who], live.id)).state).toBe('ready');
+    });
+
+    it.each(['unpaid', 'reversed'] as const)('refuses an %s student', async (who) => {
+      expect(await states(learners[who])).toEqual(['not_paid']);
+      await refused(learners[who], 403, 'PAYMENT_REQUIRED');
+    });
+
+    it('shows and gives nothing to a student who is not in the class', async () => {
+      expect(await states(learners.stranger)).toEqual([]);
+      await refused(learners.stranger, 404, 'NOT_FOUND');
+    });
+
+    it('shows and gives nothing to another institute, on either host', async () => {
+      const user = await f.student(other.tenant);
+      const theirs = await signedIn(other, user);
+      expect(await states(theirs)).toEqual([]);
+      await refused(theirs, 404, 'NOT_FOUND');
+      // A paid student's session is worth nothing on the other institute's address.
+      const cookie = await signInStudent(t, i.tenant, paid);
+      const crossed = api(t, other.tenant.host, cookie);
+      expect((await crossed.get(MINE)).status).toBe(401);
+      expect((await crossed.post(`${MINE}/${live.id}/join`)).status).toBe(401);
+    });
+
+    it('says a class was cancelled, with the reason', async () => {
+      parsed(await i.owner.api.post(`${LIVE}/${live.id}/cancel`, { reason: 'Teacher is ill' }));
+      expect((await mine(learners.paid)).items).toMatchObject([
+        { state: 'cancelled', cancelReason: 'Teacher is ill' },
+      ]);
+      expectProblem(await learners.paid.post(`${MINE}/${live.id}/join`), 409, 'CONFLICT');
+    });
+  });
+
   describe('registrations (LIV-05)', () => {
     const setup = async () => {
       const i = await institute();

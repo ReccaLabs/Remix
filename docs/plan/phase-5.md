@@ -81,7 +81,7 @@ What each screen must show. 5-A and 5-E can build their API without them.
 | 5-A Attendance records | API built on `feat/p5-a-attendance`, waiting for review; no screen ([report](reports/p5-a-attendance.md)) |
 | 5-B Zoom connection | built on `feat/p5-b-zoom` on the mock, waiting for review; never run against Zoom ([report](reports/p5-b-zoom.md)) |
 | 5-C Schedule + registrants | built on `feat/p5-c-schedule` on the mock, waiting for review; never run against Zoom ([report](reports/p5-c-schedule.md)) |
-| 5-D Student Live tab | not started |
+| 5-D Student Live tab | built on `feat/p5-d-student-live` on the mock, waiting for review; never run against Zoom; no "moved" state ([report](reports/p5-d-student-live.md)) |
 | 5-E Attendance from Zoom | not started |
 | 5-G Journeys | not started |
 | 5-S Security review | not started |
